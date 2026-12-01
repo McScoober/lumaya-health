@@ -28,6 +28,7 @@ import MaisieLogo from '../components/MaisieLogo.jsx'
 import RedFlagCard from '../components/RedFlagCard.jsx'
 import MoodSafetyCard from '../components/MoodSafetyCard.jsx'
 import { MOOD_ITEM_DEFINITIONS, MOOD_SEVERITY_OPTIONS } from '../engine/moodPms.js'
+import { recordPilotMetric } from '../lib/pilotMetrics.js'
 import { evaluateSafetyRules, ruleValue } from '../engine/rules/index.js'
 import {
   SmileyWink, Smiley, SmileyMeh, SmileySad, SmileyBlank,
@@ -403,6 +404,7 @@ export default function DailyLog() {
       editedAt,
       clearOptionalFields,
     })
+    if (!isEditing && isToday) void recordPilotMetric('checkin_completed')
     if (periodToday !== null) {
       dispatch({
         type: 'UPDATE_PERIOD_STATUS',
@@ -418,14 +420,36 @@ export default function DailyLog() {
   }
 
   const dailyTip      = getDailyTip({ symptoms, pain: pain ?? 0, impacts, vibe, foodEnabled: trackingModules.food && !foodSensitive })
+  const symptomsForSafety = [
+    ...symptoms,
+    ...(periodToday !== true && spotting === true ? ['Spotting'] : []),
+  ]
+  const currentLogForSafety = {
+    ...existingLog,
+    symptoms: symptomsForSafety,
+    pain: pain ?? existingLog.pain,
+    ...(bleedingDetailActive ? { bleeding, bleedingDuration } : {}),
+    moodItems,
+    functionalImpact,
+    safetyConcern,
+  }
   const safety = evaluateSafetyRules({ dailyLogs: {
     ...state.dailyLogs,
-    [dateKey]: { ...existingLog, moodItems, functionalImpact, safetyConcern },
+    [dateKey]: currentLogForSafety,
   }, now: todayKey })
   const moodSafety = safety.mood
   const isHighPain    = (pain ?? 0) >= ruleValue('safety.legacyHighPainMinimum')
   const hasSpotting   = periodToday !== true && spotting === true
-  const showRedFlag   = safety.physical.active || isHighPain || (hasSpotting && (pain ?? 0) >= ruleValue('safety.legacySpottingPainMinimum'))
+  const hasSpottingPain = hasSpotting && (pain ?? 0) >= ruleValue('safety.legacySpottingPainMinimum')
+  const hasHeavyBleeding = bleedingDetailActive && (
+    bleeding.flooding === true || Number(bleeding.productFullness?.full) > 0
+  )
+  const showPhysicalCheckIn = safety.physical.active || hasHeavyBleeding || isHighPain || hasSpottingPain
+  const physicalConcern = hasHeavyBleeding && (isHighPain || hasSpottingPain)
+    ? 'bleeding-and-pain'
+    : hasHeavyBleeding
+      ? 'bleeding'
+      : 'pain'
 
   // ── Post-log confirmation + instant tip ──────────────────────────────
   if (done) {
@@ -443,12 +467,15 @@ export default function DailyLog() {
           </p>
         </div>
 
-        {/* Red flag takes priority */}
-        {moodSafety.active ? (
-          <div style={{ marginTop: 20 }}><MoodSafetyCard /></div>
-        ) : showRedFlag ? (
-          <RedFlagCard onDismiss={() => navigate(returnTo)} />
-        ) : (
+        {moodSafety.active && <div style={{ marginTop: 20 }}><MoodSafetyCard /></div>}
+        {showPhysicalCheckIn && (
+          <RedFlagCard
+            concern={physicalConcern}
+            promptCare={safety.physical.triggered}
+            onDismiss={() => navigate(returnTo)}
+          />
+        )}
+        {!moodSafety.active && !showPhysicalCheckIn && (
           /* Instant tip payoff */
           <div
             style={{

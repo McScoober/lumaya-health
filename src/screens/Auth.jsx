@@ -7,6 +7,7 @@ import { useStore } from '../state/store.jsx'
 import { Button, TopBar } from '../components/ui.jsx'
 import MaisieLogo from '../components/MaisieLogo.jsx'
 import { EnvelopeSimple, WarningCircle } from '@phosphor-icons/react'
+import { PRIVACY_POLICY_URL } from '../config/legal.js'
 
 export default function Auth() {
   const navigate = useNavigate()
@@ -136,6 +137,7 @@ export default function Auth() {
             </Button>
           </form>
         )}
+        <p className="privacy-copy privacy-copy--center">Learn how we use and protect account information in our <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
       </main>
 
       <button

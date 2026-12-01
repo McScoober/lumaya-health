@@ -5,6 +5,7 @@ import { SHARING_MODES } from '../components/SupportAccess.jsx'
 import { useStore } from '../state/store.jsx'
 import { supabase } from '../lib/supabase.js'
 import { acceptSupportInvitation, fetchParentSupportSummaries, pendingSupportInvitations } from '../lib/sync.js'
+import { PRIVACY_POLICY_URL } from '../config/legal.js'
 
 export default function ParentView() {
   const navigate = useNavigate()
@@ -76,5 +77,6 @@ export default function ParentView() {
         else { ++generation.current; setSummaries([]); setInvitations([]) }
       }}>Sign out</Button>
     </>}
+    <p className="privacy-copy privacy-copy--center"><a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a></p>
   </div>
 }

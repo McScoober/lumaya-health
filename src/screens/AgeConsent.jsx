@@ -8,6 +8,7 @@ import { useStore } from '../state/store.jsx'
 import { Button, ProgressBar, TopBar } from '../components/ui.jsx'
 import BirthMonthYearFields from '../components/BirthMonthYearFields.jsx'
 import { ageBandFromBirthDate } from '../lib/age.js'
+import { PRIVACY_POLICY_URL } from '../config/legal.js'
 
 export default function AgeConsent() {
   const navigate = useNavigate()
@@ -119,6 +120,7 @@ export default function AgeConsent() {
                 />
                 <span>I am at least 13. I understand Maisie uses my answers to show health signals, and sharing with a trusted adult is optional.</span>
               </label>
+              <p className="privacy-copy">See how Maisie handles information in our <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
               {submitted && consentError && (
                 <p style={{ margin: '8px 0 0', color: '#B42318', fontSize: 12.5, lineHeight: 1.35 }}>
                   {consentError}
@@ -136,7 +138,7 @@ export default function AgeConsent() {
                   onChange={(e) => setAck(e.target.checked)}
                   style={{ width: 22, height: 22, marginTop: 2, accentColor: 'var(--accent)' }}
                 />
-                <span>I agree to Maisie's privacy policy.</span>
+                <span>I’ve read the <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>Privacy Policy</a>.</span>
               </label>
               {submitted && ackError && (
                 <p style={{ margin: '8px 0 0', color: '#B42318', fontSize: 12.5, lineHeight: 1.35 }}>

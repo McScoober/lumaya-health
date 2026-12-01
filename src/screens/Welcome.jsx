@@ -7,6 +7,7 @@ import InlineDropdown from '../components/InlineDropdown.jsx'
 import { supabase } from '../lib/supabase.js'
 import { Wrench } from '@phosphor-icons/react'
 import { LOCAL_TEST_PROFILES } from '../config/localTestProfiles.js'
+import { PRIVACY_POLICY_URL } from '../config/legal.js'
 
 const LOCAL_TEST_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -122,6 +123,8 @@ export default function Welcome() {
           </div>
         )}
       </div>
+
+      <p className="privacy-copy privacy-copy--center">See how Maisie handles information in our <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
 
     </div>
   )

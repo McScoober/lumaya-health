@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   Timer,
 } from '@phosphor-icons/react'
 import { TopBar } from '../components/ui.jsx'
+import { recordPilotMetric } from '../lib/pilotMetrics.js'
 
 const TOOLS = [
   { id: 'reset', title: 'Reset', description: 'A one-minute pause.', duration: 'About 1 minute', Icon: FlowerLotus, tone: 'sage' },
@@ -167,9 +168,10 @@ function useWellbeingFavorites() {
 
 function ToolLink({ tool, favorite, onToggleFavorite }) {
   const Icon = tool.Icon
+  const metricId = tool.id === 'wind-down' ? 'wind_down' : tool.id
   return (
     <div className={`wellbeing-tool-row wellbeing-tool-row--${tool.tone}`}>
-      <Link className="wellbeing-tool" to={`/learn/tools/${tool.id}`}>
+      <Link className="wellbeing-tool" to={`/learn/tools/${tool.id}`} onClick={() => { void recordPilotMetric(`tool_${metricId}_opened`) }}>
         <span className="wellbeing-tool__icon" aria-hidden="true"><Icon size={23} weight="duotone" /></span>
         <span className="wellbeing-tool__copy"><strong>{tool.title}</strong><small>{tool.description}</small></span>
         <ArrowRight size={19} aria-hidden="true" />
@@ -288,19 +290,38 @@ function ActivityProgress({ value, max, label }) {
   )
 }
 
-function DidThisHelp() {
+function DidThisHelp({ tool }) {
   const [answer, setAnswer] = useState('')
+  const metricByAnswer = { 'A little': 'helpful', 'Not today': 'not_today', Confusing: 'confusing', 'Something broke': 'broken' }
+  const metricTool = tool === 'wind-down' ? 'wind_down' : tool
   return (
     <section className="wellbeing-feedback" aria-label="Optional tool feedback">
       <p>Did this help?</p>
       <div>
-        {['A little', 'Not today', 'Skip'].map((option) => (
-          <button key={option} type="button" aria-pressed={answer === option} onClick={() => setAnswer(option)}>{option}</button>
+        {['A little', 'Not today', 'Confusing', 'Something broke', 'Skip'].map((option) => (
+          <button key={option} type="button" aria-pressed={answer === option} onClick={() => {
+            setAnswer(option)
+            if (option !== 'Skip' && option !== answer) void recordPilotMetric(`feedback_${metricTool}_${metricByAnswer[option]}`)
+          }}>{option}</button>
         ))}
       </div>
-      {answer && <small>{answer === 'Skip' ? 'No problem.' : 'Thanks for letting us know. This is not added to your health log.'}</small>}
+      {answer && <small aria-live="polite">{answer === 'Skip' ? 'No problem.' : 'Thanks for letting us know.'}</small>}
     </section>
   )
+}
+
+function usePilotToolCompletion(tool, complete) {
+  const reported = useRef(false)
+  useEffect(() => {
+    if (!complete) {
+      reported.current = false
+      return
+    }
+    if (reported.current) return
+    reported.current = true
+    const metricId = tool === 'wind-down' ? 'wind_down' : tool
+    void recordPilotMetric(`tool_${metricId}_completed`)
+  }, [complete, tool])
 }
 
 function ResetTool() {
@@ -313,6 +334,7 @@ function ResetTool() {
   const selectedMode = RESET_MODES[need]
   const steps = selectedMode?.steps || []
   const complete = finished || timer.complete
+  usePilotToolCompletion('reset', complete)
 
   function finish() {
     setFinished(true)
@@ -337,7 +359,7 @@ function ResetTool() {
         </div>
         <button type="button" className="wellbeing-reset-change" onClick={() => { setFinished(false); if (timer.complete) timer.reset() }}><ArrowLeft size={16} /> Back to last step</button>
         <button type="button" className="wellbeing-reset-change" onClick={() => { setStarted(false); setNeed(''); setStepIndex(0); setFinished(false); timer.reset() }}>Choose another pause</button>
-        <DidThisHelp />
+        <DidThisHelp tool="reset" />
       </> : <>
         <button type="button" className="wellbeing-reset-change" onClick={() => {
           if (stepIndex > 0) { setStepIndex((step) => step - 1); setRepeated(false) }
@@ -384,6 +406,7 @@ function FocusTool() {
   const timer = useCountdown(minutes * 60)
   const durations = [5, 10, 15]
   const complete = started && (timer.complete || finishedEarly)
+  usePilotToolCompletion('focus', complete)
 
   function finishEarly() {
     timer.setRunning(false)
@@ -422,7 +445,7 @@ function FocusTool() {
             <button type="button" className="btn btn--ghost" onClick={() => { setFinishedEarly(false); timer.reset(minutes * 60); timer.setRunning(true) }}>Another session</button>
             <button type="button" className="btn btn--primary" onClick={() => setOutcome('done')}>Done</button>
           </div>
-        </> : <><button type="button" className="wellbeing-reset-change" onClick={() => setOutcome('')}><ArrowLeft size={16} /> Back</button><p className="wellbeing-finish-note" role="status">{outcome === 'break' ? 'Take the break you need.' : 'Nice work showing up for yourself.'}</p><DidThisHelp /></>}
+        </> : <><button type="button" className="wellbeing-reset-change" onClick={() => setOutcome('')}><ArrowLeft size={16} /> Back</button><p className="wellbeing-finish-note" role="status">{outcome === 'break' ? 'Take the break you need.' : 'Nice work showing up for yourself.'}</p><DidThisHelp tool="focus" /></>}
       </> : <>
         <button type="button" className="wellbeing-reset-change" onClick={() => { timer.setRunning(false); setStarted(false) }}><ArrowLeft size={16} /> Back to setup</button>
         <div className="wellbeing-focus-active">
@@ -456,6 +479,7 @@ function WindDownTool() {
   const mode = WIND_DOWN_MODES[choice]
   const steps = mode?.steps || []
   const complete = finished
+  usePilotToolCompletion('wind-down', complete)
 
   function finish() {
     setFinished(true)
@@ -503,7 +527,7 @@ function WindDownTool() {
         <button type="button" className="wellbeing-reset-change" onClick={() => setFinished(false)}><ArrowLeft size={16} /> Back to last step</button>
         <div className="wellbeing-reset-done" role="status"><span>That is enough for now</span><p>You can leave the rest for another time. No need to force sleep.</p></div>
         <button type="button" className="wellbeing-reset-change" onClick={() => { setStarted(false); setFinished(false); setChoice(''); setStepIndex(0) }}>Choose something else</button>
-        <DidThisHelp />
+        <DidThisHelp tool="wind-down" />
       </>}
     </>
   )
@@ -522,6 +546,7 @@ function MoveTool() {
   const routine = (quiet ? QUIET_MOVES : MOVEMENT)[intent]?.[position] || []
   const steps = duration === 30 ? routine.slice(0, 1) : routine
   const complete = finished
+  usePilotToolCompletion('move', complete)
 
   function finish() {
     setFinished(true)
@@ -598,7 +623,7 @@ function MoveTool() {
         <div className="wellbeing-reset-done" role="status"><span>That was your movement pause</span><p>You can try a different goal or setup next time.</p></div>
         <button type="button" className="wellbeing-reset-change" onClick={() => { setStepIndex(0); setFinished(false); setStarted(false); timer.reset(duration) }}>Try this setup again</button>
         <button type="button" className="wellbeing-reset-change" onClick={() => { setStepIndex(0); setFinished(false); setStarted(false); setSetupReady(false); setIntent(''); timer.reset(30) }}>Choose a different break</button>
-        <DidThisHelp />
+        <DidThisHelp tool="move" />
       </>}
     </>
   )

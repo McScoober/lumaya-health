@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useStore } from './state/store.jsx'
 import TabBar from './components/TabBar.jsx'
@@ -85,15 +86,19 @@ import { LearnArticle, LearnCategory, LearnHome, LegacyLearnRedirect } from './s
 import { WellbeingHome, WellbeingTool } from './screens/Wellbeing.jsx'
 import Profile from './screens/Profile.jsx'
 import HealthBackground from './screens/HealthBackground.jsx'
+import PilotConsent from './components/PilotConsent.jsx'
+import { startDailyPilotTracking } from './lib/pilotMetrics.js'
 
 export default function App() {
   const { pathname } = useLocation()
-  const { syncStatus, retryAccountSync } = useStore()
+  const { state, syncStatus, retryAccountSync } = useStore()
   
   // UX RULE: Nav hidden during the log screen.
   const isLogScreen = pathname === '/log'
   const isFocusedFlow = pathname === '/me/health-background'
   const showTabs = APP_TABS.some((t) => pathname.startsWith(t)) && !isLogScreen && !isFocusedFlow
+
+  useEffect(() => startDailyPilotTracking(), [state.accountId])
 
   return (
     <div className="app-frame">
@@ -148,6 +153,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <PilotConsent />
         <SyncNotice status={syncStatus} onRetry={retryAccountSync} aboveTabs={showTabs} />
         {showTabs && <TabBar />}
       </div>

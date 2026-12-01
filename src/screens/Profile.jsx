@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
-  Bell, Cake, CaretRight, CheckCircle, CloudArrowUp, Database, IdentificationCard, Info,
+  Bell, Cake, CaretRight, ChartBar, CheckCircle, CloudArrowUp, Database, IdentificationCard, Info,
   DownloadSimple, Lightbulb, PencilSimple, ShieldCheck, SlidersHorizontal, Trash, UsersThree, X,
 } from '@phosphor-icons/react'
 import { useStore } from '../state/store.jsx'
@@ -26,6 +26,9 @@ import {
   visibleTrackingModules,
 } from '../lib/trackingPreferences.js'
 import { healthBackgroundProgress, healthBackgroundValues } from '../lib/healthBackground.js'
+import { features } from '../config/features.js'
+import { PILOT_SETTINGS_EVENT } from '../lib/pilotMetrics.js'
+import { PRIVACY_POLICY_URL } from '../config/legal.js'
 
 const SA_OPTIONS = ['Student', 'Athlete', 'Both', 'Neither']
 const SLEEP_OPTIONS = ['Early to bed, early to rise', 'Night owl', 'All over the place']
@@ -201,6 +204,7 @@ export default function Profile() {
       <ProfileGroup label="Support and privacy">
         <ProfileRow Icon={UsersThree} tone="sage" title="People I trust" subtitle="Manage who can see support signals." value="Manage" onClick={(event) => openSheet('support', event)} />
         <ProfileRow Icon={Database} title="My information" subtitle="Review storage and device controls." onClick={(event) => openSheet('data', event)} />
+        {features.pilotMode && hasSavedAccount && <ProfileRow Icon={ChartBar} title="Pilot choices" subtitle="Change optional activity, feedback, and contact choices." onClick={() => window.dispatchEvent(new Event(PILOT_SETTINGS_EVENT))} />}
         <ProfileRow Icon={Info} title="About Maisie" subtitle="Privacy, sources, terms, and support." onClick={(event) => openSheet('about', event)} />
       </ProfileGroup>
 
@@ -430,6 +434,7 @@ function DataPanel({ hasSavedAccount, onDownload, onClear, onDelete }) {
     <div className="profile-panel">
       <p className="profile-panel__intro">{hasSavedAccount ? 'Your account information stays available after you clear this device.' : 'Your tracker is stored only on this device. Clearing it cannot be undone.'}</p>
       <div className="profile-data-note"><ShieldCheck size={22} weight="duotone" aria-hidden="true" /><p>Daily answers and pain ratings are not included in supporter access.</p></div>
+      <a className="privacy-link profile-policy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Read our Privacy Policy</a>
       <Button variant="secondary" block onClick={onDownload}><DownloadSimple size={19} weight="bold" aria-hidden="true" /> Download my data</Button>
       <Button variant="ghost" block className="profile-destructive-action" onClick={onClear}>{hasSavedAccount ? 'Sign out and clear this device' : 'Clear this device'}</Button>
       {hasSavedAccount && <p className="profile-panel__note">This signs you out and clears this device. It does not delete your account.</p>}
@@ -466,6 +471,7 @@ function AboutPanel() {
       <div className="profile-about-list">
         <div><strong>Not a diagnosis</strong><span>Maisie uses only what you log and does not diagnose medical conditions.</span></div>
         <div><strong>Sources</strong><span>Educational articles include their sources where available.</span></div>
+        <div><strong>Privacy</strong><span><a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Read our Privacy Policy</a></span></div>
         <div><strong>Version</strong><span>1.0.0</span></div>
       </div>
     </div>

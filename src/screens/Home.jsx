@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../state/store.jsx'
+import { recordPilotMetric } from '../lib/pilotMetrics.js'
 import { addDays, dateKeyLocal, diffDays, phaseForDateWithObservations, PHASE_META, periodStartKeys } from '../engine/cyclePredictor.js'
 import { selectDailyTips } from '../engine/tipEngine.js'
 import { deriveBodySignals, groupBodySignals } from '../engine/bodySignals.js'
@@ -182,7 +183,10 @@ export default function Home() {
         </div>
       </div>
 
-      <button type="button" className={`home-quick-checkin${checkedInToday ? ' home-quick-checkin--complete' : ''}`} onClick={() => navigate('/log')}>
+      <button type="button" className={`home-quick-checkin${checkedInToday ? ' home-quick-checkin--complete' : ''}`} onClick={() => {
+        if (!checkedInToday) void recordPilotMetric('checkin_started')
+        navigate('/log')
+      }}>
         <span className="home-quick-checkin__icon" aria-hidden="true">
           {checkedInToday ? <CheckCircle size={25} weight="fill" /> : <SlidersHorizontal size={24} weight="duotone" />}
         </span>

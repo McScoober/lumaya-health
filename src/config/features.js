@@ -26,4 +26,5 @@ export const features = Object.freeze({
   historyCapture: feature('HISTORY_CAPTURE', false),
   historyModifiers: feature('HISTORY_MODIFIERS', false),
   compoundFlags: feature('COMPOUND_FLAGS', false),
+  pilotMode: feature('PILOT_MODE', false),
 })

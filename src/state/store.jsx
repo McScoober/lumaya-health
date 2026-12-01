@@ -7,6 +7,7 @@ import { pullFromSupabase, pushToSupabase, clearSyncCache, loadHistoryPage, load
 import { clearLegacyHealthStorage, trackerRecords } from '../lib/trackerRecords.js'
 import { clearSignupDraft, readSignupDraft } from '../lib/signupDraft.js'
 import { bufferedMonthRange, monthCacheKey } from '../lib/historyWindow.js'
+import { recordPilotMetric } from '../lib/pilotMetrics.js'
 import { ageBandFromBirthDate, ageBandFromBirthMonthYear } from '../lib/age.js'
 import { birthControlContext, withBirthControlCompatibility } from '../data/questions.js'
 import { evaluateRules, ruleValue, serverRuleVersionStatus } from '../engine/rules/index.js'
@@ -805,6 +806,7 @@ export function StoreProvider({ children }) {
   const saveQueue = useRef(Promise.resolve())
   const syncRetryTimer = useRef(null)
   const syncRetryAttempts = useRef(0)
+  const syncFailureEpisode = useRef(false)
   const loadedHistoryMonths = useRef(new Set())
   const historyRequests = useRef(new Map())
 
@@ -822,6 +824,7 @@ export function StoreProvider({ children }) {
       const previous = stateRef.current
       readyAccount.current = null
       initializing.current = id
+      syncFailureEpisode.current = false
       clearSyncCache()
       loadedHistoryMonths.current.clear()
       historyRequests.current.clear()
@@ -966,6 +969,11 @@ export function StoreProvider({ children }) {
           setAccountError('')
           setSyncStatus({ state: 'synced' })
           syncRetryAttempts.current = 0
+          void recordPilotMetric('save_succeeded')
+          if (syncFailureEpisode.current) {
+            syncFailureEpisode.current = false
+            void recordPilotMetric('sync_recovered')
+          }
           const currentFingerprint = JSON.stringify({ records: trackerRecords(stateRef.current), identity: stateRef.current.identity })
           if (currentFingerprint === fingerprint) dispatch({ type: 'SERVER_RESULT', result })
         } catch (error) {
@@ -983,6 +991,10 @@ export function StoreProvider({ children }) {
             })
           }
           setSyncStatus({ state: offline ? 'offline' : permanent ? 'blocked' : 'error' })
+          if (!syncFailureEpisode.current) {
+            syncFailureEpisode.current = true
+            void recordPilotMetric('save_failed')
+          }
           if (!offline && !permanent) {
             const delay = Math.min(30000, 5000 * (2 ** syncRetryAttempts.current))
             syncRetryAttempts.current += 1
