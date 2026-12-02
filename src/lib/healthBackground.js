@@ -111,7 +111,7 @@ function healthBackgroundAnswerSummary(key, value) {
     missedDays: value === '0' ? 'No days missed' : `${value} days missed`,
     bathroomPain: `Bathroom pain: ${String(value).toLowerCase()}`,
     nausea: `Nausea: ${String(value).toLowerCase()}`,
-    acne: `${value} acne`,
+    acne: value === 'Prefer not to say' ? 'Acne answer skipped' : `${value} acne`,
     birthControlMethod: value === 'None' ? 'No birth control method' : value,
     lifestyle: value,
     familyStatus: {
@@ -121,13 +121,17 @@ function healthBackgroundAnswerSummary(key, value) {
       skipped: 'Family history skipped',
     }[value],
   }
-  if (key === 'signs') return Array.isArray(value) && value.includes('Neither') ? 'No listed hair or skin changes' : Array.isArray(value) ? value.join(', ') : ''
+  if (key === 'signs') {
+    if (Array.isArray(value) && value.includes('Prefer not to say')) return 'Hair and skin answer skipped'
+    return Array.isArray(value) && value.includes('Neither') ? 'No listed hair or skin changes' : Array.isArray(value) ? value.join(', ') : ''
+  }
   if (key === 'birthControlReasons') {
     if (!Array.isArray(value) || !value.length) return ''
     if (value.includes('Prefer not to say')) return 'Purpose not shared'
     return value.length === 1 ? `Used for: ${value[0].toLowerCase()}` : `${value.length} purposes added`
   }
   if (key === 'lifestyle' && value === 'Neither') return 'No listed lifestyle factors'
+  if (key === 'lifestyle' && value === 'Prefer not to say') return 'Lifestyle answer skipped'
   return labels[key] || (Array.isArray(value) ? value.join(', ') : String(value))
 }
 
@@ -157,7 +161,7 @@ export function recommendedLearnSlugs(answers = {}) {
   if ((typeof answers.painWorst === 'number' && answers.painWorst >= ruleValue('flags.moderatePainMinimum')) || (typeof answers.painBetween === 'number' && answers.painBetween >= ruleValue('flags.moderatePainMinimum')) || answers.bathroomPain === 'Yes, often') {
     recommendations.push('painful-periods')
   }
-  if (['Moderate', 'Severe'].includes(answers.acne) || (answers.signs || []).some((item) => item !== 'Neither')) {
+  if (['Moderate', 'Severe'].includes(answers.acne) || (answers.signs || []).some((item) => !['Neither', 'Prefer not to say'].includes(item))) {
     recommendations.push('acne-hair-hormones')
   }
   if (['1', '2', '3', '4', '5+'].includes(answers.missedDays)) {

@@ -36,6 +36,32 @@ test('guest tracking preferences and existing logs persist together', () => {
   assert.equal(readGuestTracker(device), null)
 })
 
+test('guest symptom, movement, and sleep answers survive a device save and reload', () => {
+  const device = storage()
+  const date = '2026-11-30'
+  const state = {
+    accountId: null,
+    onboarded: true,
+    profile: { trackingModules: { core: true, symptoms: true, sleep: true, movement: true } },
+    dailyLogs: {
+      [date]: {
+        checkinCompleted: true,
+        symptoms: ['Bloating'],
+        movement: 'Light movement',
+        rested: 'Somewhat rested',
+        energy: 3,
+      },
+    },
+  }
+
+  assert.equal(saveGuestTracker(device, state), true)
+  const restored = readGuestTracker(device)
+  assert.deepEqual(restored.dailyLogs[date].symptoms, ['Bloating'])
+  assert.equal(restored.dailyLogs[date].movement, 'Light movement')
+  assert.equal(restored.dailyLogs[date].rested, 'Somewhat rested')
+  assert.equal(restored.dailyLogs[date].energy, 3)
+})
+
 test('account state is never written into guest storage', () => {
   const device = storage()
   assert.equal(saveGuestTracker(device, { accountId: 'account-id' }), false)

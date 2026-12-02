@@ -22,6 +22,7 @@ import {
   LEARN_ARTICLES,
   LEARN_CATEGORIES,
   LEGACY_ARTICLE_SLUGS,
+  resolveLearnArticleSlug,
   visibleLearnArticles,
 } from '../content/learn/articles.js'
 import { learnLogCard } from '../content/learn/logCards.js'
@@ -392,7 +393,7 @@ export function LearnArticle() {
   const navigate = useNavigate()
   const { state } = useStore()
   const { saved, toggle } = useSavedArticles()
-  const slug = LEGACY_ARTICLE_SLUGS[rawSlug] || rawSlug
+  const slug = resolveLearnArticleSlug(rawSlug)
   const article = LEARN_ARTICLE_BY_SLUG[slug]
   const visibleArticles = useMemo(() => visibleLearnArticles(state), [state])
   const logCard = article ? learnLogCard(article.slug, state) : null
@@ -474,7 +475,7 @@ export function LearnArticle() {
 
 export function LegacyLearnRedirect() {
   const { slug } = useParams()
-  const target = LEGACY_ARTICLE_SLUGS[slug] || slug
+  const target = resolveLearnArticleSlug(slug)
   return <Navigate to={target ? `/learn/${target}` : '/learn/library'} replace />
 }
 

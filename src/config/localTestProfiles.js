@@ -11,9 +11,14 @@ export const LOCAL_TEST_PROFILES = Object.freeze([
     name: 'Avery Test',
     defaultEmail: 'local-heavy-flow@maisiehealth.com',
   },
+  {
+    id: 'care-signal-review',
+    label: '10-day care-signal review profile',
+    name: 'QA Review',
+    defaultEmail: 'local-care-signal-review@maisiehealth.com',
+  },
 ])
 
 export function localTestProfile(id = 'typical') {
   return LOCAL_TEST_PROFILES.find((profile) => profile.id === id) || LOCAL_TEST_PROFILES[0]
 }
-

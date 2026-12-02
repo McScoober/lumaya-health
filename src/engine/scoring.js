@@ -170,8 +170,8 @@ function ruleHORM(answers) {
       id: 'HORM-01',
       tier: 2,
       severity: SEVERITY.MODERATE,
-      category: 'Hormone-related signal',
-      note: reasons.slice(0, 3).join(', '),
+      category: 'Skin and hair changes',
+      note: `Your saved answers included ${reasons.slice(0, 3).join(', ')}.`,
       bcAdjusted: bc,
     }
   }

@@ -63,11 +63,11 @@ export default function ParentView() {
         <h2 style={{ fontSize: 22 }}>{summary.display_name}'s overview</h2>
         <p className="muted">{SHARING_MODES.find((mode) => mode.id === summary.transparency_mode)?.label}</p>
         {summary.result_level && <Badge level={summary.result_level} />}
-        {summary.transparency_mode === 'flags' && !summary.result_level && <p>No current support signal shared.</p>}
+        {summary.transparency_mode === 'flags' && !summary.result_level && <p>No current support update shared.</p>}
         {summary.last_checkin && <p>Last check-in: {new Date(`${summary.last_checkin}T00:00:00`).toLocaleDateString()}</p>}
         {summary.summary?.recentLogs !== undefined && <p>{summary.summary.recentLogs} check-in days in the last 30 days.</p>}
-        {summary.summary?.activeFlagCount !== undefined && <p>{summary.summary.activeFlagCount} active support signals.</p>}
-        {summary.summary?.hasUrgent && <p>A signal needing prompt support was shared. Help them contact a clinician.</p>}
+        {summary.summary?.activeFlagCount !== undefined && <p>{summary.summary.activeFlagCount} support updates.</p>}
+        {summary.summary?.hasUrgent && <p>An update needing prompt support was shared. Help them contact a clinician.</p>}
       </article>)}
       <p className="muted">Maisie does not diagnose. Private answers and daily health details are not included. Sharing can be changed or revoked at any time.</p>
       <Button variant="ghost" onClick={refresh}>Refresh</Button>

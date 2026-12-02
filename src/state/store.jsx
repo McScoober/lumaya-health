@@ -1011,8 +1011,9 @@ export function StoreProvider({ children }) {
 
   useEffect(() => {
     if (state.accountId || authLoading || isSupportOnlyRoute()) return
-    const timer = setTimeout(() => saveGuestTracker(localStorage, state), 250)
-    return () => clearTimeout(timer)
+    // Guest logs are small and device-local. Save each committed state immediately
+    // so a quick refresh or tab close cannot outrun a debounce timer.
+    saveGuestTracker(localStorage, state)
   }, [fingerprint, state.accountId, authLoading])
 
   const periodForecast = useMemo(() => buildPeriodForecast({

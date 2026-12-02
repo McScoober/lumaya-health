@@ -124,6 +124,26 @@ button {
   border-radius: 6px;
 }
 
+.maisie-logo-fallback {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 24%;
+  background: var(--lavender-100);
+  color: var(--plum-700);
+  font-family: var(--font-head);
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.maisie-logo-fallback--wordmark {
+  min-height: 72px;
+  border-radius: 0;
+  background: transparent;
+  font-size: clamp(2rem, 10vw, 3.4rem);
+  white-space: nowrap;
+}
+
 /* ---- App phone frame ---- */
 .app-frame {
   min-height: var(--app-viewport-height, 100dvh);
@@ -310,6 +330,8 @@ button {
   border-radius: 50%;
   transition: width 150ms ease, height 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
+.pain-scale__number { position: relative; z-index: 1; color: #5F4B58; font-size: 9px; font-weight: 800; line-height: 1; }
+.pain-scale__point.is-filled .pain-scale__number { color: #fff; }
 .pain-scale__point.is-filled::before { background: var(--pain-point-color); border-color: var(--pain-point-color); }
 .pain-scale__point.is-selected { z-index: 1; }
 .pain-scale__point.is-selected::before {
@@ -479,6 +501,47 @@ button {
   align-items: center;
   justify-content: center;
   padding-bottom: 24px;
+}
+.auth-skip {
+  min-height: 42px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.welcome-intro {
+  width: min(100%, 360px);
+  margin: 18px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.flow-choice-help {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--lavender-100);
+}
+.flow-choice-help p { margin: 0; color: var(--text-secondary); font-size: 11.5px; line-height: 1.4; }
+.flow-choice-help strong { color: var(--text-primary); }
+
+.health-background__optional-note {
+  margin: 0 0 16px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--sage-100);
+  color: var(--sage-700);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 @media (min-width: 768px) {
@@ -1124,6 +1187,16 @@ button {
 .profile-account-summary span { margin-top: 2px; color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
 .profile-data-note p { margin: 0; color: var(--text-secondary); font-size: 12.5px; line-height: 1.5; }
 .profile-destructive-action { color: var(--danger); }
+.welcome-status {
+  margin: 18px 0 0;
+  padding: 9px 13px;
+  border-radius: 99px;
+  background: var(--sage-100);
+  color: var(--sage-700);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
 .profile-delete-confirm {
   display: grid;
   gap: 14px;

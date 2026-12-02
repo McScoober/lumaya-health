@@ -417,7 +417,14 @@ export const LEGACY_ARTICLE_SLUGS = {
   'art-doctor-talk': 'talking-to-your-doctor',
   'art-blood-colors': 'period-colours',
   'art-sleep-pain': 'sleep-and-pain',
+  'sleep-energy-and-pain': 'sleep-and-pain',
+  'acne-and-your-cycle': 'acne-hair-hormones',
+  'art-acne-cycle': 'acne-hair-hormones',
   pmdd: 'pms-pmdd',
+}
+
+export function resolveLearnArticleSlug(slug) {
+  return LEGACY_ARTICLE_SLUGS[slug] || slug
 }
 
 export function visibleLearnArticles(state) {

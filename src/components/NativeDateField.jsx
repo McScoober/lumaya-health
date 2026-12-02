@@ -15,6 +15,10 @@ function displayDate(value) {
 export default function NativeDateField({ id, value, min, max, onChange, label = 'Date' }) {
   const inputRef = useRef(null)
 
+  function captureValue(event) {
+    onChange?.(event)
+  }
+
   function openPicker() {
     const input = inputRef.current
     if (!input) return
@@ -50,7 +54,8 @@ export default function NativeDateField({ id, value, min, max, onChange, label =
         min={min}
         max={max}
         value={value}
-        onChange={onChange}
+        onInput={captureValue}
+        onChange={captureValue}
         tabIndex={-1}
         aria-hidden="true"
       />

@@ -40,11 +40,11 @@ export const TIP_COPY_REGISTRY = Object.freeze({
     why: 'Mood changes appeared before a logged period and affected your day.',
   }),
   'fallback.phase-disabled': entry({
-    text: 'A few check-ins will help Maisie point out patterns. For now, you could have some water, eat something steady, and log anything that stood out today.',
-    textWithoutFood: 'A few check-ins will help Maisie point out patterns. For now, you could have some water and log anything that stood out today.',
+    text: 'A few check-ins will help Maisie point out patterns. For now, log anything that stood out today.',
+    textWithoutFood: 'A few check-ins will help Maisie point out patterns. For now, log anything that stood out today.',
     actions: {
-      foodEnabled: 'For now, you could have some water, eat something steady, and log anything that stood out today.',
-      foodDisabled: 'For now, you could have some water and log anything that stood out today.',
+      foodEnabled: 'For now, log anything that stood out today.',
+      foodDisabled: 'For now, log anything that stood out today.',
     },
   }),
   'phase.menstrual': entry({

@@ -47,7 +47,7 @@ export default function Result() {
           <div>
             <p style={{ margin: 0, fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>Maisie does not diagnose</p>
             <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-              Maisie flags cycle signals from what you log. It cannot tell you that you have a medical condition.
+              Maisie helps you notice patterns in what you log. It cannot tell you that you have a medical condition.
             </p>
           </div>
         </div>
@@ -55,7 +55,7 @@ export default function Result() {
         <div style={{ background: '#fff', border: '1px solid var(--border-light)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
           <Flower size={22} weight="duotone" color="var(--rose)" aria-hidden="true" style={{ flexShrink: 0 }} />
           <div>
-            <p style={{ margin: 0, fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>Cycle + Signals</p>
+            <p style={{ margin: 0, fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>Cycle + Patterns</p>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>Track how energy, skin, sleep, and mood shift across your cycle.</p>
           </div>
         </div>

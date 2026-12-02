@@ -15,10 +15,20 @@ import { PAIN_ANCHORS, painLabel } from '../data/questions.js'
 import { Button, Chip, ChipGroup, ProgressBar, TopBar } from '../components/ui.jsx'
 import NativeDateField from '../components/NativeDateField.jsx'
 import { dateKeyLocal } from '../engine/cyclePredictor.js'
+import { recordPilotMetric } from '../lib/pilotMetrics.js'
 
 const TODAY = dateKeyLocal()
+const QUICK_SETUP_STEPS = 3
 
-const FLOW_OPTIONS = ['Very light', 'Light', 'Moderate', 'Heavy', 'Very heavy']
+const FLOW_OPTIONS = ['Very light', 'Light', 'Moderate', 'Heavy', 'Very heavy', 'Not sure']
+
+const FLOW_HELP = [
+  ['Very light', 'Spotting or very little bleeding'],
+  ['Light', 'Less bleeding than usual for you'],
+  ['Moderate', 'About usual for you'],
+  ['Heavy', 'More bleeding than usual or protection fills quickly'],
+  ['Very heavy', 'Frequent leaking, soaking, or very frequent changes'],
+]
 
 function parseDate(value) {
   if (!value || value === 'unknown') return null
@@ -103,6 +113,7 @@ export default function CheckIn() {
       fastStart: true,
     }
     dispatch({ type: 'SAVE_CHECKIN', answers: seedAnswers })
+    void recordPilotMetric('onboarding_completed')
     navigate('/result')
   }
 
@@ -148,7 +159,7 @@ export default function CheckIn() {
         <TopBar onBack={() => setStartedConfirmed(false)} />
         <ProgressBar value={0.3} />
         <div style={{ marginTop: 24 }}>
-          <p className="eyebrow">Quick setup · 1 of 3</p>
+          <p className="eyebrow">Quick setup · 1 of {QUICK_SETUP_STEPS}</p>
           <h1 style={{ fontSize: 26 }}>When did your last period start?</h1>
           <p className="muted">Your best guess is fine.</p>
         </div>
@@ -198,7 +209,7 @@ export default function CheckIn() {
         <TopBar onBack={() => setDateConfirmed(false)} />
         <ProgressBar value={0.6} />
         <div style={{ marginTop: 24 }}>
-          <p className="eyebrow">Quick setup · 2 of 3</p>
+          <p className="eyebrow">Quick setup · 2 of {QUICK_SETUP_STEPS}</p>
           <h1 style={{ fontSize: 26 }}>How heavy is your flow on your heaviest day?</h1>
         </div>
         <div style={{ marginTop: 16 }}>
@@ -207,6 +218,9 @@ export default function CheckIn() {
             value={flow}
             onChange={(v) => setFlow(v)}
           />
+          <div className="flow-choice-help">
+            {FLOW_HELP.map(([label, description]) => <p key={label}><strong>{label}:</strong> {description}</p>)}
+          </div>
         </div>
         <div className="screen__actions">
           <Button block disabled={!flow} onClick={() => setFlowConfirmed(true)}>
@@ -224,7 +238,7 @@ export default function CheckIn() {
         <TopBar onBack={() => setFlowConfirmed(false)} />
         <ProgressBar value={0.85} />
         <div style={{ marginTop: 24 }}>
-          <p className="eyebrow">Quick setup · 3 of 3</p>
+          <p className="eyebrow">Quick setup · 3 of {QUICK_SETUP_STEPS}</p>
           <h1 style={{ fontSize: 26 }}>At its worst, how bad is your period pain?</h1>
           <p className="muted">0 = none · 10 = worst imaginable</p>
         </div>

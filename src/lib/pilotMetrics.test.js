@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readPilotConsent, savePilotConsent } from './pilotMetrics.js'
+import {
+  readPilotConsent,
+  readPilotUsagePreference,
+  savePilotConsent,
+  savePilotUsagePreference,
+} from './pilotMetrics.js'
 
 function withWindow(storage, run) {
   const previous = globalThis.window
@@ -20,6 +25,19 @@ function withWindow(storage, run) {
 test('pilot consent defaults to undecided and off', () => {
   withWindow({ getItem: () => null }, () => {
     assert.deepEqual(readPilotConsent('user-1'), { decided: false, usage: false, feedback: false, contact: false })
+  })
+})
+
+test('combined pilot usage defaults on and can be turned off', () => {
+  const values = new Map()
+  withWindow({
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  }, (events) => {
+    assert.deepEqual(readPilotUsagePreference(), { enabled: true, acknowledged: false })
+    assert.deepEqual(savePilotUsagePreference(false), { enabled: false, acknowledged: true })
+    assert.deepEqual(readPilotUsagePreference(), { enabled: false, acknowledged: true })
+    assert.deepEqual(events, ['maisie:pilot-usage-changed'])
   })
 })
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { LEARN_ARTICLE_BY_SLUG, LEARN_ARTICLES } from './articles.js'
+import { LEARN_ARTICLE_BY_SLUG, LEARN_ARTICLES, resolveLearnArticleSlug } from './articles.js'
 
 const BLOCK_TYPES = new Set(['p', 'h2', 'list', 'compare', 'callout', 'askDoctor', 'tracked'])
 const REQUIRED_LAUNCH_ARTICLES = [
@@ -32,6 +32,23 @@ test('every Learn article has valid structure, sources, and review metadata', ()
 test('all P2 launch articles are enabled', () => {
   for (const slug of REQUIRED_LAUNCH_ARTICLES) {
     assert.equal(LEARN_ARTICLE_BY_SLUG[slug]?.launch, true, `${slug} is not launch-ready in the content model`)
+  }
+})
+
+test('reported Sleep and Acne article URLs resolve to live articles', () => {
+  const routes = {
+    'sleep-and-pain': 'sleep-and-pain',
+    'sleep-energy-and-pain': 'sleep-and-pain',
+    'art-sleep-pain': 'sleep-and-pain',
+    'acne-hair-hormones': 'acne-hair-hormones',
+    'acne-and-your-cycle': 'acne-hair-hormones',
+    'art-acne-cycle': 'acne-hair-hormones',
+  }
+
+  for (const [route, expected] of Object.entries(routes)) {
+    const resolved = resolveLearnArticleSlug(route)
+    assert.equal(resolved, expected)
+    assert.equal(LEARN_ARTICLE_BY_SLUG[resolved]?.launch, true)
   }
 })
 

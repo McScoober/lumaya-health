@@ -12,7 +12,7 @@ export default function SignalDetailSheet({ signal, logCount, onClose }) {
       >
         <header className="signal-sheet__header">
           <div>
-            <p className="eyebrow">Body signal</p>
+            <p className="eyebrow">Logged pattern</p>
             <h2>{signal.title}</h2>
           </div>
           <button type="button" className="signal-sheet__close" onClick={onClose} aria-label="Close">

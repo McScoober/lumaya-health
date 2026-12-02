@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase.js'
 import { clearLegacyHealthStorage } from '../lib/trackerRecords.js'
 import { clearSignupDraft } from '../lib/signupDraft.js'
 import { clearGuestTracker } from '../lib/guestTracker.js'
+import { clearMaisieDeviceStorage } from '../lib/deviceStorage.js'
 import { deleteCurrentAccount } from '../lib/sync.js'
 import { ageBandFromBirthDate } from '../lib/age.js'
 import {
@@ -27,7 +28,11 @@ import {
 } from '../lib/trackingPreferences.js'
 import { healthBackgroundProgress, healthBackgroundValues } from '../lib/healthBackground.js'
 import { features } from '../config/features.js'
-import { PILOT_SETTINGS_EVENT } from '../lib/pilotMetrics.js'
+import {
+  PILOT_SETTINGS_EVENT,
+  readPilotUsagePreference,
+  savePilotUsagePreference,
+} from '../lib/pilotMetrics.js'
 import { PRIVACY_POLICY_URL } from '../config/legal.js'
 
 const SA_OPTIONS = ['Student', 'Athlete', 'Both', 'Neither']
@@ -45,6 +50,7 @@ export default function Profile() {
   const [activeSheet, setActiveSheet] = useState(null)
   const [sheetClosing, setSheetClosing] = useState(false)
   const [toast, setToast] = useState('')
+  const [pilotUsageEnabled, setPilotUsageEnabled] = useState(() => readPilotUsagePreference().enabled)
   const [birthMonth, setBirthMonth] = useState(identity.birthMonth)
   const [birthDay, setBirthDay] = useState(identity.birthDay)
   const [birthYear, setBirthYear] = useState(identity.birthYear)
@@ -107,10 +113,6 @@ export default function Profile() {
   }
 
   async function clearDeviceData() {
-    const message = hasSavedAccount
-      ? 'Sign out and clear Maisie data from this device? Information saved to your account will still be there when you sign in again.'
-      : 'Clear your Maisie tracker from this device? Because it is not saved to an account, this cannot be undone.'
-    if (!window.confirm(message)) return
     if (supabase && hasSavedAccount) {
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) {
@@ -121,8 +123,9 @@ export default function Profile() {
     clearLegacyHealthStorage(localStorage)
     clearSignupDraft(localStorage)
     clearGuestTracker(localStorage)
+    clearMaisieDeviceStorage(localStorage)
     dispatch({ type: 'RESET' })
-    navigate('/')
+    navigate('/', { replace: true, state: { deviceCleared: true } })
   }
 
   async function deleteSavedAccount() {
@@ -202,8 +205,9 @@ export default function Profile() {
       </ProfileGroup>
 
       <ProfileGroup label="Support and privacy">
-        <ProfileRow Icon={UsersThree} tone="sage" title="People I trust" subtitle="Manage who can see support signals." value="Manage" onClick={(event) => openSheet('support', event)} />
+        <ProfileRow Icon={UsersThree} tone="sage" title="People I trust" subtitle="Manage who can see support updates." value="Manage" onClick={(event) => openSheet('support', event)} />
         <ProfileRow Icon={Database} title="My information" subtitle="Review storage and device controls." onClick={(event) => openSheet('data', event)} />
+        {features.pilotMode && <ProfileRow Icon={ChartBar} title="Pilot app usage" subtitle="Share combined feature and reliability counts." value={pilotUsageEnabled ? 'On' : 'Off'} valueTone={pilotUsageEnabled ? 'success' : undefined} onClick={(event) => openSheet('usage', event)} />}
         {features.pilotMode && hasSavedAccount && <ProfileRow Icon={ChartBar} title="Pilot choices" subtitle="Change optional activity, feedback, and contact choices." onClick={() => window.dispatchEvent(new Event(PILOT_SETTINGS_EVENT))} />}
         <ProfileRow Icon={Info} title="About Maisie" subtitle="Privacy, sources, terms, and support." onClick={(event) => openSheet('about', event)} />
       </ProfileGroup>
@@ -246,6 +250,11 @@ export default function Profile() {
           {activeSheet === 'birthday' && <BirthdayPanel birthMonth={birthMonth} birthDay={birthDay} birthYear={birthYear} birthError={birthError} onChange={updateBirthDate} />}
           {activeSheet === 'support' && <SupportAccess compact />}
           {activeSheet === 'data' && <DataPanel hasSavedAccount={hasSavedAccount} onDownload={downloadData} onClear={clearDeviceData} onDelete={deleteSavedAccount} />}
+          {activeSheet === 'usage' && <PilotUsagePanel enabled={pilotUsageEnabled} onChange={(enabled) => {
+            savePilotUsagePreference(enabled)
+            setPilotUsageEnabled(enabled)
+            flash(enabled ? 'Pilot app usage is on' : 'Pilot app usage is off')
+          }} />}
           {activeSheet === 'about' && <AboutPanel />}
         </ProfileSheet>,
         document.body,
@@ -258,7 +267,7 @@ function sheetTitle(sheet) {
   return {
     profile: 'Edit profile', account: 'Account', tracking: 'What I track',
     tips: 'Tips and preferences', reminders: 'Check-in reminders', birthday: 'Birthday',
-    support: 'People I trust', data: 'My information', about: 'About Maisie',
+    support: 'People I trust', data: 'My information', usage: 'Pilot app usage', about: 'About Maisie',
   }[sheet]
 }
 
@@ -413,6 +422,9 @@ function BirthdayPanel({ birthMonth, birthDay, birthYear, birthError, onChange }
 }
 
 function DataPanel({ hasSavedAccount, onDownload, onClear, onDelete }) {
+  const [confirmingClear, setConfirmingClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [clearError, setClearError] = useState('')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -430,14 +442,44 @@ function DataPanel({ hasSavedAccount, onDownload, onClear, onDelete }) {
     }
   }
 
+  async function clearDevice() {
+    if (clearing) return
+    setClearing(true)
+    setClearError('')
+    try {
+      await onClear()
+    } catch (error) {
+      if (import.meta.env.DEV) console.error('Clearing device failed', error)
+      setClearError('This device could not be cleared. Please try again.')
+      setClearing(false)
+    }
+  }
+
   return (
     <div className="profile-panel">
       <p className="profile-panel__intro">{hasSavedAccount ? 'Your account information stays available after you clear this device.' : 'Your tracker is stored only on this device. Clearing it cannot be undone.'}</p>
       <div className="profile-data-note"><ShieldCheck size={22} weight="duotone" aria-hidden="true" /><p>Daily answers and pain ratings are not included in supporter access.</p></div>
       <a className="privacy-link profile-policy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Read our Privacy Policy</a>
       <Button variant="secondary" block onClick={onDownload}><DownloadSimple size={19} weight="bold" aria-hidden="true" /> Download my data</Button>
-      <Button variant="ghost" block className="profile-destructive-action" onClick={onClear}>{hasSavedAccount ? 'Sign out and clear this device' : 'Clear this device'}</Button>
+      {!confirmingClear && <Button variant="ghost" block className="profile-destructive-action" onClick={() => setConfirmingClear(true)}>{hasSavedAccount ? 'Sign out and clear this device' : 'Clear this device'}</Button>}
       {hasSavedAccount && <p className="profile-panel__note">This signs you out and clears this device. It does not delete your account.</p>}
+      {confirmingClear && (
+        <section className="profile-delete-confirm" aria-labelledby="clear-device-title">
+          <div>
+            <h3 id="clear-device-title">Clear this device?</h3>
+            <p>{hasSavedAccount
+              ? 'This signs you out and removes Maisie information stored on this device. Your account information will still be available when you sign in again.'
+              : 'This removes your tracker and Maisie preferences from this device. It cannot be undone.'}</p>
+          </div>
+          {clearError && <p className="profile-panel__error" role="alert">{clearError}</p>}
+          <div className="profile-delete-confirm__actions">
+            <Button variant="ghost" disabled={clearing} onClick={() => { setConfirmingClear(false); setClearError('') }}>Cancel</Button>
+            <Button className="profile-delete-confirm__button" disabled={clearing} onClick={clearDevice}>
+              {clearing ? 'Clearing...' : 'Clear device'}
+            </Button>
+          </div>
+        </section>
+      )}
       {hasSavedAccount && !confirmingDelete && (
         <Button variant="ghost" block className="profile-destructive-action" onClick={() => setConfirmingDelete(true)}>
           <Trash size={19} weight="bold" aria-hidden="true" /> Delete my account
@@ -458,6 +500,22 @@ function DataPanel({ hasSavedAccount, onDownload, onClear, onDelete }) {
           </div>
         </section>
       )}
+    </div>
+  )
+}
+
+function PilotUsagePanel({ enabled, onChange }) {
+  return (
+    <div className="profile-panel">
+      <p className="profile-panel__intro">Combined pilot counts help us understand which parts of Maisie are used and whether they work properly.</p>
+      <Toggle
+        label="Share app usage"
+        desc="Includes completed onboarding and check-ins, tools used, and save or sync results. It does not include your health answers."
+        on={enabled}
+        onChange={onChange}
+      />
+      <p className="profile-panel__note">These combined counts are not connected to your name, email, tracker entries, or device.</p>
+      <a className="privacy-link profile-policy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Read our Privacy Policy</a>
     </div>
   )
 }

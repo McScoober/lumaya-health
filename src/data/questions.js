@@ -25,7 +25,7 @@ export const PAIN_ANCHORS = [
   {
     range: [10, 10],
     label: 'Worst pain imaginable',
-    desc: 'Unable to function; may need to stop all activity; unable to play sports or focus in school.',
+    desc: 'Pain stops me from doing my usual activities.',
   },
 ]
 
@@ -43,7 +43,7 @@ export const PERSONALIZATION = [
     id: 'profile',
     key: 'studentAthlete',
     text: 'Which of these best describes you?',
-    help: 'This helps us tailor your tips and a couple of scoring nudges.',
+    help: 'This helps us personalize your tips and summaries.',
     type: 'chips',
     options: ['Student', 'Athlete', 'Both', 'Neither'],
   },
@@ -147,7 +147,7 @@ export const DEEP_QUESTIONS = [
     section: 'Your flow',
     text: 'How heavy is your flow on your heaviest day?',
     type: 'chips',
-    options: ['Very light', 'Light', 'Moderate', 'Heavy', 'Very heavy'],
+    options: ['Very light', 'Light', 'Moderate', 'Heavy', 'Very heavy', 'Not sure'],
     skipIf: (a) => a.started === 'Not yet',
   },
   {
@@ -235,7 +235,7 @@ export const DEEP_QUESTIONS = [
     section: 'Physical signs',
     text: 'How would you describe your acne?',
     type: 'chips',
-    options: ['None', 'Mild', 'Moderate', 'Severe'],
+    options: ['None', 'Mild', 'Moderate', 'Severe', 'Prefer not to say'],
   },
   {
     id: 'q17',
@@ -244,8 +244,8 @@ export const DEEP_QUESTIONS = [
     text: 'Noticed any of these? Select all that apply.',
     help: 'New hair growth (face, chest, back) or dark velvety skin patches.',
     type: 'multi',
-    options: ['Hair growth', 'Dark patches', 'Neither'],
-    exclusive: 'Neither',
+    options: ['Hair growth', 'Dark patches', 'Neither', 'Prefer not to say'],
+    exclusive: ['Neither', 'Prefer not to say'],
   },
   {
     id: 'bc-method',
@@ -280,6 +280,7 @@ export const DEEP_QUESTIONS = [
       LIFESTYLE_FUEL_CONCERN,
       'Both',
       'Neither',
+      'Prefer not to say',
     ],
   },
 ]
@@ -324,7 +325,9 @@ export function withBirthControlCompatibility(answers = {}) {
   const method = birthControlMethodFromAnswers(answers)
   if (!method) return answers
   const hormonal = HORMONAL_BIRTH_CONTROL_METHODS.has(method)
-  const birthControl = ['Other', 'Not sure'].includes(method) ? 'Not sure' : hormonal ? 'Yes' : 'No'
+  const birthControl = method === 'Not sure' && answers.birthControl === 'Yes'
+    ? 'Yes'
+    : ['Other', 'Not sure'].includes(method) ? 'Not sure' : hormonal ? 'Yes' : 'No'
   return {
     ...answers,
     birthControlMethod: method,

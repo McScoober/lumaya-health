@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../state/store.jsx'
 import { Button } from '../components/ui.jsx'
 import MaisieLogo from '../components/MaisieLogo.jsx'
@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase.js'
 import { Wrench } from '@phosphor-icons/react'
 import { LOCAL_TEST_PROFILES } from '../config/localTestProfiles.js'
 import { PRIVACY_POLICY_URL } from '../config/legal.js'
+import { recordPilotMetric } from '../lib/pilotMetrics.js'
 
 const LOCAL_TEST_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -17,6 +18,7 @@ function canUseLocalTestLogin() {
 
 export default function Welcome() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { state } = useStore()
   const [selectedTestProfile, setSelectedTestProfile] = useState(LOCAL_TEST_PROFILES[0].id)
   const [testLoginLoading, setTestLoginLoading] = useState('')
@@ -76,10 +78,17 @@ export default function Welcome() {
       <div style={{ display: 'grid', placeItems: 'center' }}>
         <MaisieLogo variant="wordmark" width={280} />
       </div>
+      <p className="welcome-intro">Track periods and symptoms, notice patterns, and prepare for conversations about your health.</p>
+      {location.state?.deviceCleared && (
+        <p className="welcome-status" role="status">This device has been cleared.</p>
+      )}
       <div className="spacer" />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24, width: '100%', maxWidth: 380 }}>
-        <Button className="btn--primary btn--block" onClick={() => navigate(state.onboarded ? '/home' : '/age')}>
+        <Button className="btn--primary btn--block" onClick={() => {
+          if (!state.onboarded) void recordPilotMetric('onboarding_started')
+          navigate(state.onboarded ? '/home' : '/age')
+        }}>
           Get started
         </Button>
         <Button className="btn--ghost btn--block" onClick={() => navigate('/parent')}>

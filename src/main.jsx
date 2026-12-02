@@ -23,6 +23,13 @@ if (Capacitor.isNativePlatform()) {
 const implicitCallbackUrl = implicitAuthCallbackUrl(window.location)
 if (implicitCallbackUrl) window.history.replaceState(null, '', implicitCallbackUrl)
 
+// Local QA only: load a repeatable care-signal scenario before the store reads
+// device data. Vite removes this branch from production builds.
+if (import.meta.env.DEV) {
+  const { applyDevelopmentQaSeed } = await import('./lib/qaSeed.js')
+  applyDevelopmentQaSeed(window.location, window.history, window.localStorage)
+}
+
 // Hash-based routing for single-file/static hosts that can't rewrite URLs
 // (build with VITE_ROUTER=hash). Normal deploys keep clean BrowserRouter URLs.
 const Router = import.meta.env.VITE_ROUTER === 'hash' ? HashRouter : BrowserRouter

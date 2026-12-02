@@ -26,11 +26,11 @@ test('period questions are excluded when periods have not started', () => {
 })
 
 test('progress counts only currently applicable questions', () => {
-  const answers = { started: 'Not yet', acne: 'None', signs: ['Neither'], lifestyle: 'Neither' }
+  const answers = { started: 'Not yet', acne: 'None', signs: ['Neither'], birthControlMethod: 'None', lifestyle: 'Neither' }
   const values = healthBackgroundValues(answers, { familyStatus: 'unsure' })
   const progress = healthBackgroundProgress(values)
-  assert.equal(progress.answered, 4)
-  assert.equal(progress.total, 4)
+  assert.equal(progress.answered, 5)
+  assert.equal(progress.total, 5)
   assert.equal(progress.complete, true)
 })
 

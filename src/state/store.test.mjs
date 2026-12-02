@@ -205,6 +205,38 @@ test('structured tracking fields and edit metadata are stored without removing o
   assert.deepEqual(log.symptoms, ['Cramps'])
 })
 
+test('editing keeps Bloating, Movement, and rested answers until the user clears them', () => {
+  const dateKey = '2026-11-30'
+  let state = reducer(freshState(), {
+    type: 'LOG_DAILY', dateKey,
+    symptoms: ['Bloating'],
+    movement: 'Light movement',
+    rested: 'Somewhat rested',
+    sleepHours: '6-7',
+    energy: 3,
+    clearOptionalFields: ['energy', 'sleepHours', 'rested', 'movement'],
+  })
+
+  assert.deepEqual(state.dailyLogs[dateKey].symptoms, ['Bloating'])
+  assert.equal(state.dailyLogs[dateKey].movement, 'Light movement')
+  assert.equal(state.dailyLogs[dateKey].rested, 'Somewhat rested')
+
+  state = reducer(state, {
+    type: 'LOG_DAILY', dateKey,
+    symptoms: ['Bloating'],
+    movement: '',
+    rested: '',
+    sleepHours: '6-7',
+    energy: 3,
+    clearOptionalFields: ['energy', 'sleepHours', 'rested', 'movement'],
+  })
+
+  assert.deepEqual(state.dailyLogs[dateKey].symptoms, ['Bloating'])
+  assert.equal('movement' in state.dailyLogs[dateKey], false)
+  assert.equal('rested' in state.dailyLogs[dateKey], false)
+  assert.equal(state.dailyLogs[dateKey].sleepHours, '6-7')
+})
+
 test('tip history is bounded and keeps the latest display date', () => {
   let state = freshState()
   let latestDate = ''

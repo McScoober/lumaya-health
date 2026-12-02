@@ -118,7 +118,7 @@ export default function AgeConsent() {
                   onChange={(e) => setConsent(e.target.checked)}
                   style={{ width: 22, height: 22, marginTop: 2, accentColor: 'var(--accent)' }}
                 />
-                <span>I am at least 13. I understand Maisie uses my answers to show health signals, and sharing with a trusted adult is optional.</span>
+                <span>I am at least 13. I understand Maisie uses my answers to personalize what I see, and sharing with a trusted adult is optional.</span>
               </label>
               <p className="privacy-copy">See how Maisie handles information in our <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
               {submitted && consentError && (

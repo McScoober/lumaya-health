@@ -192,6 +192,9 @@ export default function HealthBackground() {
       />
 
       <section className="health-background__intro">
+        {!editingSingleSection && sectionIndex === 0 && (
+          <p className="health-background__optional-note">These questions are optional. You can do any section later and change your answers anytime.</p>
+        )}
         <p className="eyebrow">{section.title}</p>
         <h1>{section.description}</h1>
         <div className="health-background__personalizes">
@@ -246,6 +249,9 @@ export default function HealthBackground() {
 function HealthQuestion({ question, number, value, onChange, detailValue, onDetailChange }) {
   const TODAY = dateKeyLocal()
   const sliderValue = typeof value === 'number' ? value : 0
+  const exclusiveValues = Array.isArray(question.exclusive)
+    ? question.exclusive
+    : question.exclusive ? [question.exclusive] : []
   return (
     <fieldset className="health-question">
       <legend><span>{number}</span>{question.text}</legend>
@@ -259,7 +265,7 @@ function HealthQuestion({ question, number, value, onChange, detailValue, onDeta
         question.options.length > 4
           ? <InlineDropdown
               multiple
-              exclusiveValues={question.exclusive ? [question.exclusive] : []}
+              exclusiveValues={exclusiveValues}
               value={value}
               options={question.options.map((option) => ({ value: option, label: option }))}
               placeholder="Choose any that apply"
@@ -271,8 +277,8 @@ function HealthQuestion({ question, number, value, onChange, detailValue, onDeta
                   key={option}
                   selected={Array.isArray(value) && value.includes(option)}
                   onClick={() => {
-                    if (option === question.exclusive) return onChange([option])
-                    const current = Array.isArray(value) ? value.filter((item) => item !== question.exclusive) : []
+                    if (exclusiveValues.includes(option)) return onChange([option])
+                    const current = Array.isArray(value) ? value.filter((item) => !exclusiveValues.includes(item)) : []
                     onChange(current.includes(option) ? current.filter((item) => item !== option) : [...current, option])
                   }}
                 >{option}</Chip>

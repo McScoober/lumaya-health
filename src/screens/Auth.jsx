@@ -138,14 +138,8 @@ export default function Auth() {
           </form>
         )}
         <p className="privacy-copy privacy-copy--center">Learn how we use and protect account information in our <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
+        <button type="button" className="auth-skip" onClick={() => navigate(next)}>Skip for now</button>
       </main>
-
-      <button
-        onClick={() => navigate(next)}
-        style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: 13, cursor: 'pointer', marginBottom: 12 }}
-      >
-        Skip for now
-      </button>
     </div>
   )
 }

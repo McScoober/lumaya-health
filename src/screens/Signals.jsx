@@ -53,7 +53,7 @@ export default function Signals() {
             letterSpacing: '0.08em',
             textTransform: 'uppercase',
           }}>
-            signals
+            patterns
           </p>
           <h1 style={{
             margin: 0,

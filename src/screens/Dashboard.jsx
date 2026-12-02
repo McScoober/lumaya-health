@@ -9,8 +9,8 @@ import { Button, Card, PillTag } from '../components/ui.jsx'
 
 const MODES = [
   { id: 'full', label: 'Full visibility', desc: 'Sees every check-in, every result-level update, and full history as it happens.' },
-  { id: 'flags', label: 'Flags only', desc: 'Notified only when a result reaches Moderate or Urgent. Routine check-ins stay private.' },
-  { id: 'digest', label: 'Monthly digest', desc: 'One rolled-up summary a month — overall trend, any flags, advisor status.' },
+  { id: 'flags', label: 'Important updates only', desc: 'Notified only when a result reaches Moderate or Urgent. Routine check-ins stay private.' },
+  { id: 'digest', label: 'Monthly digest', desc: 'One rolled-up summary a month — overall trend, important updates, and advisor status.' },
 ]
 
 export default function Dashboard() {

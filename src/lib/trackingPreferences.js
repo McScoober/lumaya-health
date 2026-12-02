@@ -10,7 +10,7 @@ export const TRACKING_MODULES = [
   { id: 'movement', label: 'Movement', description: 'Use activity context in your guidance.' },
   { id: 'painRelief', label: 'Pain relief', description: 'Timing and relief when pain is 4 or higher.' },
   { id: 'bleedingDetail', label: 'Bleeding details', description: 'Leaking, soaking, and duration on bleeding days.' },
-  { id: 'moodPms', label: 'Mood and PMS', description: 'Optional detail about mood changes.' },
+  { id: 'moodPms', label: 'Extra mood details', description: 'Additional mood changes and their impact. Your daily feeling and energy stay in the core check-in.' },
 ]
 
 export const DEFAULT_TRACKING_MODULES = {

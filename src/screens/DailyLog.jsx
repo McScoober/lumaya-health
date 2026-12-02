@@ -20,6 +20,7 @@ import {
   trackingModulesFromProfile,
   foodSensitiveModeIsActive,
 } from '../lib/trackingPreferences.js'
+import { dailyLogConfirmation } from '../lib/dailyLogConfirmation.js'
 import { groupSymptomOptions, SYMPTOM_CLUSTERS } from '../content/symptomClusters.js'
 import { getTipCopy } from '../content/tipRegistry.js'
 import { TopBar, Chip } from '../components/ui.jsx'
@@ -462,8 +463,7 @@ export default function DailyLog() {
             {isEditing ? 'Changes saved' : 'Logged'}
           </h2>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-            {vibe?.label ? `feeling ${vibe.label.toLowerCase()} · ` : ''}
-            {symptoms.length > 0 ? `${symptoms.length} symptom${symptoms.length > 1 ? 's' : ''}` : 'no symptoms'}
+            {dailyLogConfirmation({ vibeLabel: vibe?.label, symptoms, pain })}
           </p>
         </div>
 
@@ -597,7 +597,9 @@ export default function DailyLog() {
                 onClick={() => setPain(isSelected ? null : val)}
                 className={`pain-scale__point${isUnder ? ' is-filled' : ''}${isSelected ? ' is-selected' : ''}`}
                 style={{ '--pain-point-color': dotColor }}
-              />
+              >
+                <span className="pain-scale__number" aria-hidden="true">{val}</span>
+              </button>
             )
           })}
         </div>

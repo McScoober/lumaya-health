@@ -7,9 +7,9 @@ import { Button, Card } from './ui.jsx'
 import InlineDropdown from './InlineDropdown.jsx'
 
 export const SHARING_MODES = [
-  { id: 'flags', label: 'Support signals only', description: 'Signals that may need support, without check-in dates or individual answers.' },
-  { id: 'digest', label: 'Summary counts', description: 'Check-in and signal totals from the last 30 days, without dates or urgency details.' },
-  { id: 'full', label: 'Overview and check-ins', description: 'Overall signal level, latest check-in date, and check-in count. Individual answers and pain ratings are not included.' },
+  { id: 'flags', label: 'Support updates only', description: 'Updates that may be useful to share, without check-in dates or individual answers.' },
+  { id: 'digest', label: 'Summary counts', description: 'Check-in and update totals from the last 30 days, without dates or urgency details.' },
+  { id: 'full', label: 'Overview and check-ins', description: 'Overall summary, latest check-in date, and check-in count. Individual answers and pain ratings are not included.' },
 ]
 
 function sharingMode(mode) {

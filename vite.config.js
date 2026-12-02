@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { localTestProfile } from './src/config/localTestProfiles.js'
+import { buildCareSignalReviewScenario } from './src/engine/fixtures/careSignalReview.js'
 
 const LOCAL_TEST_LOGIN_PATH = '/__maisie/test-login'
 const LOCAL_ORIGINS = new Set(['http://localhost:5180', 'http://127.0.0.1:5180'])
@@ -184,6 +185,7 @@ function buildFlaggedHeavyFlowTrackerChanges(today = new Date()) {
 }
 
 function trackerChangesForProfile(profileId) {
+  if (profileId === 'care-signal-review') return buildCareSignalReviewScenario(new Date())
   return profileId === 'flagged-heavy-flow'
     ? buildFlaggedHeavyFlowTrackerChanges()
     : buildSampleTrackerChanges()
@@ -238,6 +240,7 @@ function localTestLogin(env) {
           if (error || !data?.properties?.hashed_token) throw error || new Error('No test token was returned.')
 
           const sampleChanges = trackerChangesForProfile(testProfile.id)
+          const isCareSignalReview = testProfile.id === 'care-signal-review'
 
           res.statusCode = 200
           res.end(JSON.stringify({
@@ -262,7 +265,7 @@ function localTestLogin(env) {
                     movement: true,
                     painRelief: true,
                     bleedingDetail: true,
-                    moodPms: false,
+                    moodPms: isCareSignalReview,
                     labs: false,
                   },
                 },
