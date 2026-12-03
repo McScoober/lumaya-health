@@ -147,5 +147,5 @@ function PilotChoices({ consent, setConsent, usagePreference, setUsagePreference
 }
 
 function PilotConsentNote({ hasAccount }) {
-  return <p className="pilot-consent__note">App usage does not include your name, email, period dates, symptoms, or health answers.{hasAccount ? ' Account-linked choices use your pilot participant code.' : ''} <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a></p>
+  return <p className="pilot-consent__note">Basic app usage does not include your name, email, period dates, symptoms, or health answers.{hasAccount ? ' If you choose account-linked sharing, it helps us understand your experience over time.' : ''} <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a></p>
 }
