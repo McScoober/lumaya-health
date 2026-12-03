@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   Bell, Cake, CaretRight, ChartBar, CheckCircle, CloudArrowUp, Database, IdentificationCard, Info,
-  DownloadSimple, Lightbulb, PencilSimple, ShieldCheck, SlidersHorizontal, Trash, UsersThree, X,
+  DeviceMobile, DownloadSimple, Lightbulb, PencilSimple, ShieldCheck, SlidersHorizontal, Trash, UsersThree, X,
 } from '@phosphor-icons/react'
 import { useStore } from '../state/store.jsx'
 import { Button, Chip, ChipGroup } from '../components/ui.jsx'
@@ -42,6 +42,18 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ]
 
+function shouldOfferIosHomeScreenInstall() {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
+  if (document.documentElement.classList.contains('native-app')) return false
+
+  const isIos = /iPad|iPhone|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const isStandalone = navigator.standalone === true
+    || window.matchMedia?.('(display-mode: standalone)').matches
+
+  return isIos && !isStandalone
+}
+
 export default function Profile() {
   const navigate = useNavigate()
   const { state, dispatch } = useStore()
@@ -51,6 +63,7 @@ export default function Profile() {
   const [sheetClosing, setSheetClosing] = useState(false)
   const [toast, setToast] = useState('')
   const [pilotUsageEnabled, setPilotUsageEnabled] = useState(() => readPilotUsagePreference().enabled)
+  const [offerHomeScreenInstall] = useState(shouldOfferIosHomeScreenInstall)
   const [birthMonth, setBirthMonth] = useState(identity.birthMonth)
   const [birthDay, setBirthDay] = useState(identity.birthDay)
   const [birthYear, setBirthYear] = useState(identity.birthYear)
@@ -202,6 +215,7 @@ export default function Profile() {
         <ProfileRow Icon={Lightbulb} title="Tips and preferences" subtitle="Personalize the guidance you see." onClick={(event) => openSheet('tips', event)} />
         <ProfileRow Icon={Bell} title="Check-in reminders" subtitle="Set your reminder preference." value={notifyPrefs.periodCheckin ? 'On' : 'Off'} onClick={(event) => openSheet('reminders', event)} />
         <ProfileRow Icon={Cake} tone="sage" title="Birthday" subtitle="Keep age guidance current." value={birthLabel} onClick={(event) => openSheet('birthday', event)} />
+        {offerHomeScreenInstall && <ProfileRow Icon={DeviceMobile} tone="sage" title="Add Maisie to Home Screen" subtitle="Open Maisie like an app from your iPhone." onClick={(event) => openSheet('install', event)} />}
       </ProfileGroup>
 
       <ProfileGroup label="Support and privacy">
@@ -248,6 +262,7 @@ export default function Profile() {
             }} />
           )}
           {activeSheet === 'birthday' && <BirthdayPanel birthMonth={birthMonth} birthDay={birthDay} birthYear={birthYear} birthError={birthError} onChange={updateBirthDate} />}
+          {activeSheet === 'install' && <InstallPanel onDone={closeSheet} />}
           {activeSheet === 'support' && <SupportAccess compact />}
           {activeSheet === 'data' && <DataPanel hasSavedAccount={hasSavedAccount} onDownload={downloadData} onClear={clearDeviceData} onDelete={deleteSavedAccount} />}
           {activeSheet === 'usage' && <PilotUsagePanel enabled={pilotUsageEnabled} onChange={(enabled) => {
@@ -267,6 +282,7 @@ function sheetTitle(sheet) {
   return {
     profile: 'Edit profile', account: 'Account', tracking: 'What I track',
     tips: 'Tips and preferences', reminders: 'Check-in reminders', birthday: 'Birthday',
+    install: 'Add Maisie to Home Screen',
     support: 'People I trust', data: 'My information', usage: 'Pilot app usage', about: 'About Maisie',
   }[sheet]
 }
@@ -417,6 +433,22 @@ function BirthdayPanel({ birthMonth, birthDay, birthYear, birthError, onChange }
       <p className="profile-panel__intro">Maisie uses your birthday to keep age guidance current.</p>
       <BirthMonthYearFields idPrefix="profile-birth" birthMonth={birthMonth} birthDay={birthDay} birthYear={birthYear} onChange={onChange} />
       {birthError && <p className="profile-panel__error" role="alert">{birthError}</p>}
+    </div>
+  )
+}
+
+function InstallPanel({ onDone }) {
+  return (
+    <div className="profile-panel">
+      <p className="profile-panel__intro">Add Maisie to your iPhone so you can open it from your Home Screen.</p>
+      <ol className="profile-install-steps">
+        <li><span>1</span><p><strong>Open Maisie in Safari</strong>If you are using another browser, open <span className="profile-install-url">app.maisiehealth.com</span> in Safari first.</p></li>
+        <li><span>2</span><p><strong>Tap the Share button</strong>It is the square with an arrow pointing up.</p></li>
+        <li><span>3</span><p><strong>Choose Add to Home Screen</strong>Scroll through the Safari actions if you do not see it right away.</p></li>
+        <li><span>4</span><p><strong>Tap Add</strong>Keep “Open as Web App” turned on if Safari shows that choice.</p></li>
+      </ol>
+      <p className="profile-panel__note">Maisie will appear on your Home Screen and open in its own app window.</p>
+      <Button block onClick={onDone}>Done</Button>
     </div>
   )
 }

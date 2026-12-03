@@ -87,7 +87,7 @@ import { WellbeingHome, WellbeingTool } from './screens/Wellbeing.jsx'
 import Profile from './screens/Profile.jsx'
 import HealthBackground from './screens/HealthBackground.jsx'
 import PilotConsent from './components/PilotConsent.jsx'
-import { startDailyPilotTracking } from './lib/pilotMetrics.js'
+import { flushPendingPilotMetrics, startDailyPilotTracking } from './lib/pilotMetrics.js'
 
 export default function App() {
   const { pathname } = useLocation()
@@ -98,7 +98,10 @@ export default function App() {
   const isFocusedFlow = pathname === '/me/health-background'
   const showTabs = APP_TABS.some((t) => pathname.startsWith(t)) && !isLogScreen && !isFocusedFlow
 
-  useEffect(() => startDailyPilotTracking(), [state.accountId])
+  useEffect(() => {
+    void flushPendingPilotMetrics()
+    return startDailyPilotTracking()
+  }, [state.accountId])
 
   return (
     <div className="app-frame">

@@ -71,18 +71,41 @@ function queuePilotMetric(metric, storage = globalThis.window?.localStorage) {
   }
 }
 
+function savePendingMetrics(pending, storage = globalThis.window?.localStorage) {
+  if (!storage) return false
+  try {
+    const remaining = Object.fromEntries(
+      Object.entries(pending).filter(([, total]) => Number(total) > 0),
+    )
+    if (Object.keys(remaining).length === 0) storage.removeItem(PENDING_METRICS_KEY)
+    else storage.setItem(PENDING_METRICS_KEY, JSON.stringify(remaining))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function flushPendingPilotMetrics(storage = globalThis.window?.localStorage) {
   if (!storage) return false
   const preference = readPilotUsagePreference(storage)
   const pending = readPendingMetrics(storage)
-  try { storage.removeItem(PENDING_METRICS_KEY) } catch { return false }
-  if (!preference.enabled || !preference.acknowledged) return true
+  if (!preference.acknowledged) return false
+  if (!preference.enabled) return savePendingMetrics({}, storage)
 
   let saved = true
   for (const [metric, total] of Object.entries(pending)) {
-    if (!METRICS.has(metric) || metric.startsWith('feedback_')) continue
+    if (!METRICS.has(metric) || metric.startsWith('feedback_')) {
+      delete pending[metric]
+      savePendingMetrics(pending, storage)
+      continue
+    }
     for (let count = 0; count < Math.min(100, Number(total) || 0); count += 1) {
-      if (!(await recordPilotMetric(metric))) saved = false
+      if (!(await recordPilotMetric(metric))) {
+        saved = false
+        break
+      }
+      pending[metric] = Math.max(0, (Number(pending[metric]) || 0) - 1)
+      savePendingMetrics(pending, storage)
     }
   }
   return saved
