@@ -138,7 +138,7 @@ export default function Profile() {
     clearGuestTracker(localStorage)
     clearMaisieDeviceStorage(localStorage)
     dispatch({ type: 'RESET' })
-    navigate('/', { replace: true, state: { deviceCleared: true } })
+    navigate('/', { replace: true })
   }
 
   async function deleteSavedAccount() {

@@ -53,7 +53,12 @@ export default function Auth() {
 
     setLoading(false)
 
-    if (error) {
+    const unknownAccount = !isPostOnboarding && (
+      error?.code === 'signup_disabled'
+      || /signups? not allowed for otp/i.test(error?.message || '')
+    )
+
+    if (error && !unknownAccount) {
       setErrorMsg(error.message)
     } else {
       if (isPostOnboarding) saveSignupDraft(window.localStorage, state, email)
@@ -65,36 +70,36 @@ export default function Auth() {
     <div className="screen auth-screen">
       <TopBar onBack={() => navigate(-1)} />
       <main className="auth-screen__main">
-        <MaisieLogo size={88} />
+        <MaisieLogo size={76} />
 
-        <h1 style={{ fontSize: 28, margin: '20px 0 8px', textAlign: 'center' }}>
+        <h1 className="auth-screen__title">
           {sent ? (isPostOnboarding ? 'Confirm your email' : 'Check your email') : isPostOnboarding ? 'Save your tracker' : 'Sign in'}
         </h1>
 
-        <p className="muted center" style={{ maxWidth: 320, fontSize: 14, marginBottom: 24 }}>
+        <p className="auth-screen__intro muted center">
           {sent
             ? isPostOnboarding
               ? `Open the email sent to ${email} and use the confirmation link to finish creating your account.`
-              : `Open the email sent to ${email} and use the secure link to sign in.`
+              : `If an account exists for ${email}, we'll send a secure sign-in link. Check your inbox and spam folder.`
             : isPostOnboarding
               ? 'Add your email so your Maisie tracker can come with you across devices. No password needed.'
             : 'Enter your email to receive a secure sign-in link.'}
         </p>
 
         {sent ? (
-          <div style={{ width: '100%', maxWidth: 340 }} aria-live="polite">
-            <div className="card" style={{ padding: 16, textAlign: 'center' }}>
+          <div className="auth-screen__status" aria-live="polite">
+            <div className="card auth-screen__notice">
               <EnvelopeSimple size={28} weight="duotone" color="var(--pink-accent)" />
-              <p style={{ margin: '8px 0 0', lineHeight: 1.5 }}>
+              <p>
                 The link expires shortly and can only be used once.
               </p>
             </div>
-            <button type="button" className="btn btn--ghost" onClick={() => setSent(false)}>
+            <button type="button" className="btn btn--ghost auth-screen__resend" onClick={() => setSent(false)}>
               Change email or send another link
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSendMagicLink} style={{ width: '100%', maxWidth: 340 }}>
+          <form className="auth-screen__form" onSubmit={handleSendMagicLink}>
             {errorMsg && (
               <div style={{
                 background: 'var(--red-soft)',
@@ -137,7 +142,7 @@ export default function Auth() {
             </Button>
           </form>
         )}
-        <p className="privacy-copy privacy-copy--center">Learn how we use and protect account information in our <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
+        <p className="privacy-copy privacy-copy--center auth-screen__privacy">Learn how we use and protect account information in our <a className="privacy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
         <button type="button" className="auth-skip" onClick={() => navigate(next)}>Skip for now</button>
       </main>
     </div>

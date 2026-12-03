@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useStore } from '../state/store.jsx'
 import { Button } from '../components/ui.jsx'
 import MaisieLogo from '../components/MaisieLogo.jsx'
@@ -18,7 +18,6 @@ function canUseLocalTestLogin() {
 
 export default function Welcome() {
   const navigate = useNavigate()
-  const location = useLocation()
   const { state } = useStore()
   const [selectedTestProfile, setSelectedTestProfile] = useState(LOCAL_TEST_PROFILES[0].id)
   const [testLoginLoading, setTestLoginLoading] = useState('')
@@ -79,9 +78,6 @@ export default function Welcome() {
         <MaisieLogo variant="wordmark" width={280} />
       </div>
       <p className="welcome-intro">Track periods and symptoms, notice patterns, and prepare for conversations about your health.</p>
-      {location.state?.deviceCleared && (
-        <p className="welcome-status" role="status">This device has been cleared.</p>
-      )}
       <div className="spacer" />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24, width: '100%', maxWidth: 380 }}>
