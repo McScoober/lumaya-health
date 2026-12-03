@@ -22,10 +22,12 @@ export default function HealthBackground() {
   const location = useLocation()
   const { state, dispatch } = useStore()
   const initialValues = useMemo(() => healthBackgroundValues(state.answers, state.history), [state.answers, state.history])
-  const [sectionIndex, setSectionIndex] = useState(() => firstIncompleteHealthSection(initialValues))
+  const requestedSectionIndex = HEALTH_BACKGROUND_SECTIONS.findIndex((item) => item.id === location.state?.sectionId)
+  const openedFromPatterns = location.state?.from === 'patterns'
+  const [sectionIndex, setSectionIndex] = useState(() => requestedSectionIndex >= 0 ? requestedSectionIndex : firstIncompleteHealthSection(initialValues))
   const [draft, setDraft] = useState(() => initialValues)
-  const [view, setView] = useState(() => healthBackgroundProgress(initialValues).complete ? 'overview' : 'form')
-  const [editingSingleSection, setEditingSingleSection] = useState(false)
+  const [view, setView] = useState(() => requestedSectionIndex >= 0 ? 'form' : healthBackgroundProgress(initialValues).complete ? 'overview' : 'form')
+  const [editingSingleSection, setEditingSingleSection] = useState(requestedSectionIndex >= 0)
   const [justSaved, setJustSaved] = useState(false)
   const section = HEALTH_BACKGROUND_SECTIONS[sectionIndex]
   const questions = useMemo(() => applicableHealthQuestions(section, draft), [section, draft])
@@ -36,10 +38,19 @@ export default function HealthBackground() {
       ? '/learn/library'
       : location.state?.from === 'route'
         ? '/route/talk'
+        : openedFromPatterns
+          ? '/patterns?tab=signals'
         : '/me'
 
   function close() {
-    navigate(returnTo)
+    navigate(returnTo, {
+      state: openedFromPatterns
+        ? {
+            restoreScrollTop: location.state?.returnScrollTop,
+            restoreFocusId: location.state?.returnFocusId,
+          }
+        : undefined,
+    })
   }
 
   function update(key, value) {
@@ -95,6 +106,10 @@ export default function HealthBackground() {
         },
       })
     }
+    if (editingSingleSection && openedFromPatterns) {
+      close()
+      return
+    }
     if (editingSingleSection || sectionIndex === HEALTH_BACKGROUND_SECTIONS.length - 1) {
       setJustSaved(true)
       setView('overview')
@@ -109,6 +124,10 @@ export default function HealthBackground() {
   function moveBack() {
     if (editingSingleSection) {
       discardSectionChanges()
+      if (openedFromPatterns) {
+        close()
+        return
+      }
       setView('overview')
       setEditingSingleSection(false)
       scrollToTop()
@@ -233,6 +252,10 @@ export default function HealthBackground() {
         <button type="button" className="health-background__later" onClick={() => {
           if (editingSingleSection) {
             discardSectionChanges()
+            if (openedFromPatterns) {
+              close()
+              return
+            }
             setView('overview')
             setEditingSingleSection(false)
           } else {

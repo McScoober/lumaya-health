@@ -4,8 +4,8 @@
 //   2. Body Signals & Metabolic Trends (Energy, Sleep, Skin, Mood + Cycle Overlay Chart)
 //   3. 1-Tap Doctor Summary Export
 
-import { useState, useMemo, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useState, useMemo, useEffect, useLayoutEffect } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../state/store.jsx'
 import { ruleValue } from '../engine/rules/config.js'
 import { TopBar, Card, Button, Badge } from '../components/ui.jsx'
@@ -42,6 +42,14 @@ const PHASE_LABELS = {
   bc_generic: 'This Week',
 }
 
+const SIGNAL_REVIEW_SECTIONS = {
+  'HMB-01': 'bleeding',
+  'HMB-02': 'bleeding',
+  'PAIN-01': 'pain',
+  'HORM-01': 'skin-body',
+  'STOP-01': 'background',
+}
+
 function actualImpacts(log) {
   return (log?.impact || []).filter((impact) => impact !== 'fine')
 }
@@ -56,6 +64,7 @@ function addMonths(date, months) {
 
 export default function Patterns({ initialTab }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { state, dispatch, historyStatus, loadHistoryMonth, cycleModel, periodForecast } = useStore()
 
@@ -69,6 +78,45 @@ export default function Patterns({ initialTab }) {
   const [copied, setCopied] = useState(false)
   const [selectedDateKey, setSelectedDateKey] = useState(dateKeyLocal(new Date()))
   const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(new Date()))
+
+  function reviewSignalAnswers(signal) {
+    const sectionId = SIGNAL_REVIEW_SECTIONS[signal.id]
+    if (sectionId) {
+      const screen = document.querySelector('.screen')
+      navigate('/me/health-background', {
+        state: {
+          from: 'patterns',
+          sectionId,
+          returnScrollTop: screen?.scrollTop ?? window.scrollY,
+          returnFocusId: `signal-review-${signal.id}`,
+        },
+      })
+      return
+    }
+    navigate('/checkin?from=patterns')
+  }
+
+  useLayoutEffect(() => {
+    const scrollTop = location.state?.restoreScrollTop
+    if (!Number.isFinite(scrollTop)) return undefined
+
+    let secondFrame
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        const screen = document.querySelector('.screen')
+        if (screen) screen.scrollTop = scrollTop
+        else window.scrollTo({ top: scrollTop })
+        if (location.state?.restoreFocusId) {
+          document.getElementById(location.state.restoreFocusId)?.focus({ preventScroll: true })
+        }
+      })
+    })
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame)
+      if (secondFrame) window.cancelAnimationFrame(secondFrame)
+    }
+  }, [location.key, location.state])
 
   useEffect(() => {
     if (activeTab === 'calendar' && state.accountId) loadHistoryMonth(visibleMonth)
@@ -1138,11 +1186,12 @@ Maisie does not diagnose. This summary reflects reported information, not a medi
                         </button>
                       )}
                       <button
+                        id={`signal-review-${signal.id}`}
                         type="button"
-                        onClick={() => navigate('/checkin?from=patterns')}
+                        onClick={() => reviewSignalAnswers(signal)}
                         style={{ border: 'none', background: 'transparent', padding: 0, color: '#6B4C63', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                       >
-                        <PencilSimple size={15} weight="bold" aria-hidden="true" /> This isn't right
+                        <PencilSimple size={15} weight="bold" aria-hidden="true" /> Review answers
                       </button>
                     </div>
                   </Card>

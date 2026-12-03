@@ -9,7 +9,8 @@
 //   3. How heavy is your heaviest day? (flow — chips)
 //   4. At its worst, how bad is your pain? (painWorst — 0–10 slider)
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { X } from '@phosphor-icons/react'
 import { useStore } from '../state/store.jsx'
 import { PAIN_ANCHORS, painLabel } from '../data/questions.js'
 import { Button, Chip, ChipGroup, ProgressBar, TopBar } from '../components/ui.jsx'
@@ -38,7 +39,9 @@ function parseDate(value) {
 
 export default function CheckIn() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { state, dispatch } = useStore()
+  const editingFromPatterns = searchParams.get('from') === 'patterns'
 
   // seed from existing answers in case user is returning mid-flow
   const [started,   setStarted]   = useState(state.answers.started   || null)
@@ -113,18 +116,36 @@ export default function CheckIn() {
       fastStart: true,
     }
     dispatch({ type: 'SAVE_CHECKIN', answers: seedAnswers })
+    if (editingFromPatterns) {
+      navigate('/patterns', { replace: true })
+      return
+    }
     void recordPilotMetric('onboarding_completed')
     navigate('/result')
+  }
+
+  function editTopBar(onBack) {
+    return (
+      <TopBar
+        title={editingFromPatterns ? 'Edit setup answers' : undefined}
+        onBack={onBack}
+        right={editingFromPatterns ? (
+          <button className="topbar__close" type="button" aria-label="Close and return to Patterns" onClick={() => navigate('/patterns', { replace: true })}>
+            <X size={20} weight="bold" aria-hidden="true" />
+          </button>
+        ) : undefined}
+      />
+    )
   }
 
   // ── Step 0: Have you started your period? ───────────────────────────────
   if (step === 0) {
     return (
       <div className="screen">
-        <TopBar onBack={() => navigate('/personalize')} />
+        {editTopBar(() => editingFromPatterns ? navigate('/patterns', { replace: true }) : navigate('/personalize'))}
         <ProgressBar value={0.05} />
         <div style={{ marginTop: 24 }}>
-          <p className="eyebrow">Quick setup</p>
+          <p className="eyebrow">{editingFromPatterns ? 'Edit setup' : 'Quick setup'}</p>
           <h1 style={{ fontSize: 26 }}>Have you started your period?</h1>
           <p className="muted">This helps us figure out what to track for you.</p>
           <ChipGroup
@@ -156,10 +177,10 @@ export default function CheckIn() {
   if (step === 1) {
     return (
       <div className="screen">
-        <TopBar onBack={() => setStartedConfirmed(false)} />
+        {editTopBar(() => setStartedConfirmed(false))}
         <ProgressBar value={0.3} />
         <div style={{ marginTop: 24 }}>
-          <p className="eyebrow">Quick setup · 1 of {QUICK_SETUP_STEPS}</p>
+          <p className="eyebrow">{editingFromPatterns ? 'Edit setup' : 'Quick setup'} · 1 of {QUICK_SETUP_STEPS}</p>
           <h1 style={{ fontSize: 26 }}>When did your last period start?</h1>
           <p className="muted">Your best guess is fine.</p>
         </div>
@@ -206,10 +227,10 @@ export default function CheckIn() {
   if (step === 2) {
     return (
       <div className="screen">
-        <TopBar onBack={() => setDateConfirmed(false)} />
+        {editTopBar(() => setDateConfirmed(false))}
         <ProgressBar value={0.6} />
         <div style={{ marginTop: 24 }}>
-          <p className="eyebrow">Quick setup · 2 of {QUICK_SETUP_STEPS}</p>
+          <p className="eyebrow">{editingFromPatterns ? 'Edit setup' : 'Quick setup'} · 2 of {QUICK_SETUP_STEPS}</p>
           <h1 style={{ fontSize: 26 }}>How heavy is your flow on your heaviest day?</h1>
         </div>
         <div style={{ marginTop: 16 }}>
@@ -235,10 +256,10 @@ export default function CheckIn() {
   if (step === 3) {
     return (
       <div className="screen">
-        <TopBar onBack={() => setFlowConfirmed(false)} />
+        {editTopBar(() => setFlowConfirmed(false))}
         <ProgressBar value={0.85} />
         <div style={{ marginTop: 24 }}>
-          <p className="eyebrow">Quick setup · 3 of {QUICK_SETUP_STEPS}</p>
+          <p className="eyebrow">{editingFromPatterns ? 'Edit setup' : 'Quick setup'} · 3 of {QUICK_SETUP_STEPS}</p>
           <h1 style={{ fontSize: 26 }}>At its worst, how bad is your period pain?</h1>
           <p className="muted">0 = none · 10 = worst imaginable</p>
         </div>
@@ -273,10 +294,10 @@ export default function CheckIn() {
         </div>
         <div className="screen__actions">
           <Button block onClick={finish}>
-            Set up my tracker
+            {editingFromPatterns ? 'Save changes' : 'Set up my tracker'}
           </Button>
           <p className="muted center" style={{ fontSize: 12, margin: '10px 0 0' }}>
-            That's it — Maisie will learn more about you as you go.
+            {editingFromPatterns ? 'Your saved answers will update your patterns.' : "That's it — Maisie will learn more about you as you go."}
           </p>
         </div>
       </div>
