@@ -176,7 +176,6 @@ export async function syncPilotConsent(consent = readPilotConsent()) {
 export async function recordPilotMetric(metric) {
   if (!features.pilotMode || !METRICS.has(metric)) return
   const feedbackMetric = metric.startsWith('feedback_')
-  const consent = readPilotConsent()
   const usagePreference = readPilotUsagePreference()
 
   if (!feedbackMetric && !usagePreference.acknowledged) {
@@ -184,10 +183,17 @@ export async function recordPilotMetric(metric) {
     return true
   }
   if (!feedbackMetric && !usagePreference.enabled) return false
-  if (feedbackMetric && !consent.feedback) return false
   if (!supabase) return false
 
   try {
+    let accountId = getCurrentUserId()
+    if (!accountId) {
+      const { data: sessionData } = await supabase.auth.getSession()
+      accountId = sessionData?.session?.user?.id || null
+    }
+    const consent = readPilotConsent(accountId)
+
+    if (feedbackMetric && !consent.feedback) return false
     if (feedbackMetric || consent.usage) {
       if (!(await syncPilotConsent(consent))) return false
       const { error } = await supabase.rpc('record_pilot_metric', { metric_key: metric })
