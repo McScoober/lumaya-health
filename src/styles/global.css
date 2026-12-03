@@ -655,6 +655,20 @@ button {
 .mood-pms-scale button[aria-pressed='true'] { animation: choice-select 120ms ease-out; }
 .daily-log-choice[aria-pressed='true'] { animation: choice-pop 120ms ease-out; }
 
+.symptom-cluster {
+  position: relative;
+  border: 1.5px solid rgba(63, 8, 36, 0.1);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.symptom-cluster--open { overflow: visible; }
+.symptom-cluster__panel {
+  padding: 2px 13px 15px;
+  border-top: 1px solid rgba(63, 8, 36, 0.07);
+}
+.symptom-cluster__symptoms--separated { margin-top: 18px; }
+
 @keyframes choice-pop {
   0% { transform: scale(0.96); }
   70% { transform: scale(1.03); }
@@ -1391,7 +1405,9 @@ button {
   max-height: min(44dvh, 320px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1412,7 +1428,7 @@ button {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: pan-y;
 }
 .inline-dropdown__option:hover { background: var(--lavender-100); }
 .inline-dropdown__option[aria-selected='true'] {
@@ -2212,7 +2228,7 @@ button {
 .wellbeing-feedback button[aria-pressed="true"] { border-color: var(--sage-400); background: var(--sage-100); color: var(--sage-700); }
 .wellbeing-feedback small { color: var(--text-muted); font-size: 11.5px; line-height: 1.4; }
 .pilot-consent-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 18px; background: rgba(43, 23, 39, 0.48); }
-.pilot-consent { position: relative; width: min(100%, 470px); max-height: min(90dvh, 680px); overflow-y: auto; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 18px 60px rgba(40, 18, 36, 0.22); }
+.pilot-consent { position: relative; width: min(100%, 470px); max-height: min(90dvh, 680px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 18px 60px rgba(40, 18, 36, 0.22); }
 .pilot-consent__eyebrow { margin: 0 0 5px; color: var(--sage-700); font-size: 11px; font-weight: 700; text-transform: uppercase; }
 .pilot-consent h2 { margin: 0; font-family: var(--font-head); font-size: 23px; line-height: 1.2; }
 .pilot-consent__intro { margin: 8px 0 13px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
@@ -2226,7 +2242,15 @@ button {
 .pilot-consent__actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .pilot-consent__actions .btn { flex: 1 1 150px; min-height: 46px; }
 .pilot-consent__close { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text-primary); }
-@media (max-width: 420px) { .pilot-consent { padding: 19px; } }
+@media (max-width: 420px) {
+  .pilot-consent-backdrop { place-items: end center; padding: 12px; }
+  .pilot-consent { max-height: calc(100dvh - 24px); padding: 20px; border-radius: 22px; }
+  .pilot-consent__intro { margin-bottom: 16px; }
+  .pilot-consent__choice { gap: 12px; padding: 14px 0; }
+  .pilot-consent__note { margin: 12px 0 16px; }
+  .pilot-consent__actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .pilot-consent__actions .btn { width: 100%; min-height: 50px; }
+}
 .wellbeing-restart, .wellbeing-finish-early, .wellbeing-text-action { align-self: center; }
 .wellbeing-text-action { min-height: 42px; border: 0; background: transparent; color: var(--plum-700); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .wellbeing-park-distraction { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }

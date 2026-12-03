@@ -8,6 +8,7 @@ export default function InlineDropdown({ id, value, options, placeholder, onChan
   const [activeIndex, setActiveIndex] = useState(0)
   const dropdownRef = useRef(null)
   const triggerRef = useRef(null)
+  const menuRef = useRef(null)
   const optionRefs = useRef([])
   const selectedValues = multiple && Array.isArray(value) ? value : []
   const selected = options.find((option) => String(option.value) === String(value))
@@ -66,8 +67,16 @@ export default function InlineDropdown({ id, value, options, placeholder, onChan
   useEffect(() => {
     if (!open) return
     const activeOption = optionRefs.current[activeIndex]
+    const menu = menuRef.current
     activeOption?.focus({ preventScroll: true })
-    activeOption?.scrollIntoView({ block: 'nearest' })
+    if (!activeOption || !menu) return
+
+    const optionTop = activeOption.offsetTop
+    const optionBottom = optionTop + activeOption.offsetHeight
+    if (optionTop < menu.scrollTop) menu.scrollTop = optionTop
+    else if (optionBottom > menu.scrollTop + menu.clientHeight) {
+      menu.scrollTop = optionBottom - menu.clientHeight
+    }
   }, [activeIndex, open])
 
   function handleTriggerKeyDown(event) {
@@ -120,6 +129,7 @@ export default function InlineDropdown({ id, value, options, placeholder, onChan
       </button>
       {open && (
         <div
+          ref={menuRef}
           id={`${controlId}-options`}
           className="inline-dropdown__options"
           role="listbox"

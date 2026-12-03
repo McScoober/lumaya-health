@@ -673,7 +673,7 @@ export default function DailyLog() {
                 )}
 
                 {cluster.symptomOptions.length > 0 && (
-                  <div style={{ marginTop: cluster.id === 'mood-energy' ? 18 : 0 }}>
+                  <div className={cluster.id === 'mood-energy' || cluster.id === 'sleep' ? 'symptom-cluster__symptoms symptom-cluster__symptoms--separated' : 'symptom-cluster__symptoms'}>
                     {cluster.symptomOptions.length > 4
                       ? <InlineDropdown
                           multiple
@@ -814,7 +814,7 @@ function SymptomClusterCard({ cluster, open, onToggle, children }) {
   const panelId = `symptom-cluster-${cluster.id}`
 
   return (
-    <section style={{ border: '1.5px solid rgba(63,8,36,0.1)', borderRadius: 12, background: '#fff', overflow: 'hidden' }}>
+    <section className={`symptom-cluster${open ? ' symptom-cluster--open' : ''}`}>
       <button
         type="button"
         aria-expanded={open}
@@ -850,7 +850,7 @@ function SymptomClusterCard({ cluster, open, onToggle, children }) {
         </span>
       </button>
       {open && (
-        <div id={panelId} style={{ padding: '2px 13px 15px', borderTop: '1px solid rgba(63,8,36,0.07)' }}>
+        <div id={panelId} className="symptom-cluster__panel">
           <div style={{ paddingTop: 13 }}>{children}</div>
         </div>
       )}
