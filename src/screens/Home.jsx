@@ -16,6 +16,7 @@ import { features } from '../config/features.js'
 import { Card, Button } from '../components/ui.jsx'
 import ProgressiveCheckin from './ProgressiveCheckin.jsx'
 import MaisieLogo from '../components/MaisieLogo.jsx'
+import FounderHistory from '../components/FounderHistory.jsx'
 import FoodSupportCard from '../components/FoodSupportCard.jsx'
 import MoodSafetyCard from '../components/MoodSafetyCard.jsx'
 import { foodSensitiveModeIsActive } from '../lib/trackingPreferences.js'
@@ -182,6 +183,8 @@ export default function Home() {
           <div className="muted" style={{ fontSize: 11 }}>days logged this week</div>
         </div>
       </div>
+
+      <FounderHistory />
 
       <button type="button" className={`home-quick-checkin${checkedInToday ? ' home-quick-checkin--complete' : ''}`} onClick={() => {
         if (!checkedInToday) void recordPilotMetric('checkin_started')

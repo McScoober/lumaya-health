@@ -2690,3 +2690,30 @@ button {
   .daily-log-choice[aria-pressed='true'],
   .result-screen__flower { animation: none !important; }
 }
+
+.founder-history {
+  margin-top: 18px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.founder-history > summary {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  color: var(--plum-700);
+  cursor: pointer;
+  font-weight: 700;
+}
+.founder-history > summary small { display: block; margin-top: 4px; color: var(--text-muted); font-size: 13px; font-weight: 400; }
+.founder-history__body { padding: 0 16px 16px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.founder-history__body section { margin-top: 24px; }
+.founder-history__body h3 { font-family: var(--font-body); font-size: 16px; }
+.founder-history__records { margin: 0; }
+.founder-history__records > div { padding: 10px 0; border-bottom: 1px solid var(--border-light); }
+.founder-history__records dt { color: var(--text-muted); font-size: 13px; }
+.founder-history__records dd { margin: 3px 0 0; }
+.founder-history__day > summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 700; }
+.founder-history summary:focus-visible { outline: 2px solid var(--plum-700); outline-offset: 3px; }

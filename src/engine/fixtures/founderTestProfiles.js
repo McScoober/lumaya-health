@@ -144,6 +144,7 @@ function baseScenario({ id, name, age, today, startsAgo = [89, 61, 33, 5], lengt
       privacyAckAt: noon(today).toISOString(),
     },
     profile: {
+      founderTestProfileId: id,
       trackingModules: {
         core: true, symptoms: true, sleep: true, skinHair: true, food: false,
         movement: true, painRelief: true, bleedingDetail: true, moodPms: true, labs: false,
