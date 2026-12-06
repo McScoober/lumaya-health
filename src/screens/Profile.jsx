@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   Bell, Cake, CaretRight, ChartBar, CheckCircle, CloudArrowUp, Database, IdentificationCard, Info,
-  DeviceMobile, DownloadSimple, Lightbulb, PencilSimple, ShieldCheck, SlidersHorizontal, Trash, UsersThree, X,
+  DeviceMobile, DownloadSimple, Lightbulb, PencilSimple, ShieldCheck, SlidersHorizontal, Trash, UsersThree, Wrench, X,
 } from '@phosphor-icons/react'
 import { useStore } from '../state/store.jsx'
 import { Button, Chip, ChipGroup } from '../components/ui.jsx'
@@ -34,6 +34,8 @@ import {
   savePilotUsagePreference,
 } from '../lib/pilotMetrics.js'
 import { PRIVACY_POLICY_URL } from '../config/legal.js'
+import { FOUNDER_TEST_PROFILES, buildFounderTestProfile, founderTestProfileDefinition } from '../engine/fixtures/founderTestProfiles.js'
+import { accountCanUseFounderProfiles } from '../lib/founderTestAccess.js'
 
 const SA_OPTIONS = ['Student', 'Athlete', 'Both', 'Neither']
 const SLEEP_OPTIONS = ['Early to bed, early to rise', 'Night owl', 'All over the place']
@@ -63,6 +65,7 @@ export default function Profile() {
   const [sheetClosing, setSheetClosing] = useState(false)
   const [toast, setToast] = useState('')
   const [pilotUsageEnabled, setPilotUsageEnabled] = useState(() => readPilotUsagePreference().enabled)
+  const [founderProfilesEnabled, setFounderProfilesEnabled] = useState(false)
   const [offerHomeScreenInstall] = useState(shouldOfferIosHomeScreenInstall)
   const [birthMonth, setBirthMonth] = useState(identity.birthMonth)
   const [birthDay, setBirthDay] = useState(identity.birthDay)
@@ -110,6 +113,34 @@ export default function Profile() {
   useEffect(() => () => {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current)
   }, [])
+
+  useEffect(() => {
+    let active = true
+    const accessOptions = {
+      allowedEmails: import.meta.env.VITE_FOUNDER_TEST_EMAILS,
+      dev: import.meta.env.DEV,
+      search: window.location.search,
+    }
+
+    if (!hasSavedAccount) {
+      setFounderProfilesEnabled(false)
+      return () => { active = false }
+    }
+
+    if (accountCanUseFounderProfiles({ email: identity.email }, accessOptions)) {
+      setFounderProfilesEnabled(true)
+    }
+
+    if (supabase) {
+      supabase.auth.getUser().then(({ data }) => {
+        if (active) setFounderProfilesEnabled(accountCanUseFounderProfiles(data?.user, accessOptions))
+      }).catch(() => {
+        if (active) setFounderProfilesEnabled(false)
+      })
+    }
+
+    return () => { active = false }
+  }, [hasSavedAccount, identity.email])
 
   function updateProfile(payload, message = 'Preferences saved') {
     dispatch({ type: 'SET_PROFILE', payload })
@@ -181,6 +212,30 @@ export default function Profile() {
     flash('Your data download is ready')
   }
 
+  function loadFounderTestProfile(profileId) {
+    const testProfile = buildFounderTestProfile(profileId)
+    const definition = founderTestProfileDefinition(profileId)
+    const userId = state.accountId
+    const currentIdentity = state.identity
+
+    dispatch({
+      type: 'HYDRATE',
+      payload: {
+        ...testProfile,
+        userId,
+        identity: {
+          ...testProfile.identity,
+          email: currentIdentity.email,
+          consentedAt: currentIdentity.consentedAt,
+          privacyAckAt: currentIdentity.privacyAckAt || testProfile.identity.privacyAckAt,
+        },
+      },
+    })
+    closeSheet()
+    flash(`${definition?.label.split(' · ')[0] || 'Test profile'} loaded`)
+    navigate('/patterns?tab=signals')
+  }
+
   return (
     <div className="screen screen--pad-bottom profile-screen">
       {toast && <div className="toast" role="status">{toast}</div>}
@@ -226,6 +281,12 @@ export default function Profile() {
         <ProfileRow Icon={Info} title="About Maisie" subtitle="Privacy, sources, terms, and support." onClick={(event) => openSheet('about', event)} />
       </ProfileGroup>
 
+      {founderProfilesEnabled && (
+        <ProfileGroup label="Founder testing">
+          <ProfileRow Icon={Wrench} tone="sage" title="Test profiles" subtitle="Load a fictional scenario in this account." value="12" onClick={(event) => openSheet('test-profiles', event)} />
+        </ProfileGroup>
+      )}
+
       <aside className="profile-privacy-note">
         <span aria-hidden="true"><ShieldCheck size={19} weight="duotone" /></span>
         <p><strong>Invited supporters do not see daily answers or pain ratings.</strong> You choose whether to share a summary and can change access later.</p>
@@ -270,6 +331,7 @@ export default function Profile() {
             setPilotUsageEnabled(enabled)
             flash(enabled ? 'Pilot app usage is on' : 'Pilot app usage is off')
           }} />}
+          {activeSheet === 'test-profiles' && <FounderTestProfilesPanel onLoad={loadFounderTestProfile} />}
           {activeSheet === 'about' && <AboutPanel />}
         </ProfileSheet>,
         document.body,
@@ -283,7 +345,7 @@ function sheetTitle(sheet) {
     profile: 'Edit profile', account: 'Account', tracking: 'What I track',
     tips: 'Tips and preferences', reminders: 'Check-in reminders', birthday: 'Birthday',
     install: 'Add Maisie to Home Screen',
-    support: 'People I trust', data: 'My information', usage: 'Pilot app usage', about: 'About Maisie',
+    support: 'People I trust', data: 'My information', usage: 'Pilot app usage', 'test-profiles': 'Test profiles', about: 'About Maisie',
   }[sheet]
 }
 
@@ -548,6 +610,60 @@ function PilotUsagePanel({ enabled, onChange }) {
       />
       <p className="profile-panel__note">These combined counts are not connected to your name, email, tracker entries, or device.</p>
       <a className="privacy-link profile-policy-link" href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Read our Privacy Policy</a>
+    </div>
+  )
+}
+
+function FounderTestProfilesPanel({ onLoad }) {
+  const [selected, setSelected] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const selectedProfile = founderTestProfileDefinition(selected)
+  const groups = [...new Set(FOUNDER_TEST_PROFILES.map((profile) => profile.group))]
+
+  if (confirming && selectedProfile) {
+    return (
+      <div className="profile-panel">
+        <section className="founder-test-confirm" aria-labelledby="founder-test-confirm-title">
+          <div className="founder-test-confirm__icon" aria-hidden="true"><Wrench size={24} weight="duotone" /></div>
+          <div>
+            <h3 id="founder-test-confirm-title">Load {selectedProfile.label.split(' · ')[0]}?</h3>
+            <p>This replaces the tracker answers, period dates, and check-ins saved in this account with fictional test data. It does not affect the other founder accounts.</p>
+          </div>
+        </section>
+        <p className="profile-panel__note founder-test-confirm__note">Download this account’s current data first if you may need it again.</p>
+        <div className="founder-test-actions">
+          <Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button>
+          <Button onClick={() => onLoad(selected)}>Replace and load</Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="profile-panel">
+      <p className="profile-panel__intro">Choose a fictional profile to review Maisie’s existing descriptive signals and no-flag controls.</p>
+      <div className="founder-test-groups">
+        {groups.map((group) => (
+          <section className="founder-test-group" key={group} aria-labelledby={`founder-test-${group.replace(/\W+/g, '-').toLowerCase()}`}>
+            <h3 id={`founder-test-${group.replace(/\W+/g, '-').toLowerCase()}`}>{group}</h3>
+            <div className="founder-test-list">
+              {FOUNDER_TEST_PROFILES.filter((profile) => profile.group === group).map((profile) => (
+                <button
+                  className={`founder-test-option ${selected === profile.id ? 'founder-test-option--selected' : ''}`}
+                  type="button"
+                  key={profile.id}
+                  aria-pressed={selected === profile.id}
+                  onClick={() => setSelected(profile.id)}
+                >
+                  <span className="founder-test-option__radio" aria-hidden="true"><span /></span>
+                  <span><strong>{profile.label}</strong><small>{profile.expected}</small></span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      <Button block disabled={!selected} onClick={() => setConfirming(true)}>Review and load</Button>
     </div>
   )
 }
