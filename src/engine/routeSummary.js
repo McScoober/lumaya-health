@@ -1,4 +1,4 @@
-import { addDays, dateKeyLocal, diffDays, fullCycleCount, periodStartKeys } from './cyclePredictor.js'
+import { addDays, dateKeyLocal, diffDays, fullCycleCount, periodGroups, periodStartKeys } from './cyclePredictor.js'
 import { groupLoggedSymptoms } from '../content/symptomClusters.js'
 import { analyzeMoodPattern } from './moodPms.js'
 import { RULE_CONFIG_VERSION, ruleValue, serverRuleVersionStatus } from './rules/config.js'
@@ -22,20 +22,6 @@ export function isCompletedDailyLog(log) {
 
 function parseKey(key) {
   return new Date(`${key}T12:00:00`)
-}
-
-function periodRuns(periodLogs = {}) {
-  const periodDays = Object.entries(periodLogs)
-    .filter(([, entry]) => entry?.period === true)
-    .map(([key]) => key)
-    .sort()
-  const runs = []
-  for (const key of periodDays) {
-    const previous = runs.at(-1)
-    if (previous && diffDays(parseKey(key), parseKey(previous.at(-1))) === 1) previous.push(key)
-    else runs.push([key])
-  }
-  return runs
 }
 
 function tally(items) {
@@ -142,7 +128,7 @@ export function buildRouteSummary({
     ...logs.filter(({ log }) => typeof log.bleedingDuration === 'string' && log.bleedingDuration).map(({ date }) => date),
   ])
   const starts = periodStartKeys(periodLogs)
-  const runs = periodRuns(periodLogs)
+  const runs = periodGroups(periodLogs)
   const cycles = starts.slice(0, -1).map((start, index) => {
     const nextStart = starts[index + 1]
     const run = runs.find((candidate) => candidate[0] === start) || [start]

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_TRACKING_MODULES,
+  dailySymptomOptions,
   foodSensitiveModeIsActive,
   profilePayloadForTrackingModules,
   shouldShowBleedingDetails,
@@ -9,6 +10,13 @@ import {
   symptomIsEnabled,
   trackingModulesFromProfile,
 } from './trackingPreferences.js'
+
+test('Home and the full check-in use the same enabled symptom list', () => {
+  assert.deepEqual(dailySymptomOptions(DEFAULT_TRACKING_MODULES).slice(0, 4),
+    ['Cramps', 'Headache', 'Bloating', 'Fatigue'])
+  assert.deepEqual(dailySymptomOptions({ ...DEFAULT_TRACKING_MODULES, symptoms: false }), ['Sleep trouble'])
+  assert.deepEqual(dailySymptomOptions({ ...DEFAULT_TRACKING_MODULES, symptoms: false, sleep: false }), [])
+})
 
 test('tracking preferences use safe defaults and keep food optional', () => {
   assert.deepEqual(trackingModulesFromProfile({}), DEFAULT_TRACKING_MODULES)

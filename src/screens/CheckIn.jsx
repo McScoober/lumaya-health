@@ -12,7 +12,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { X } from '@phosphor-icons/react'
 import { useStore } from '../state/store.jsx'
-import { PAIN_ANCHORS, painLabel } from '../data/questions.js'
+import { painDescription, painLabel } from '../data/questions.js'
 import { Button, Chip, ChipGroup, ProgressBar, TopBar } from '../components/ui.jsx'
 import NativeDateField from '../components/NativeDateField.jsx'
 import { dateKeyLocal } from '../engine/cyclePredictor.js'
@@ -130,7 +130,7 @@ export default function CheckIn() {
         title={editingFromPatterns ? 'Edit setup answers' : undefined}
         onBack={onBack}
         right={editingFromPatterns ? (
-          <button className="topbar__close" type="button" aria-label="Close and return to Patterns" onClick={() => navigate('/patterns', { replace: true })}>
+          <button className="topbar__close" type="button" aria-label="Close and return to My Body" onClick={() => navigate('/patterns', { replace: true })}>
             <X size={20} weight="bold" aria-hidden="true" />
           </button>
         ) : undefined}
@@ -288,7 +288,7 @@ export default function CheckIn() {
           </div>
           <div className="card" style={{ padding: 14 }}>
             <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-              {PAIN_ANCHORS.find((x) => painWorst >= x.range[0] && painWorst <= x.range[1])?.desc}
+              {painDescription(painWorst)}
             </p>
           </div>
         </div>

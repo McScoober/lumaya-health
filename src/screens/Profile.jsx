@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Masthead from '../components/Masthead.jsx'
 import { useNavigate } from 'react-router-dom'
 import {
   Bell, Cake, CaretRight, ChartBar, CheckCircle, CloudArrowUp, Database, IdentificationCard, Info,
@@ -237,10 +238,10 @@ export default function Profile() {
   }
 
   return (
-    <div className="screen screen--pad-bottom profile-screen">
+    <div className="screen screen--pad-bottom screen--branded profile-screen">
       {toast && <div className="toast" role="status">{toast}</div>}
 
-      <h1 className="profile-screen__title">Me</h1>
+      <Masthead title="Me" overlap />
 
       <section className="profile-identity" aria-label="Your profile">
         <div className="profile-avatar" aria-hidden="true">
@@ -259,23 +260,23 @@ export default function Profile() {
         <ProfileRow
           Icon={CloudArrowUp}
           tone="sage"
-          title={hasSavedAccount ? 'Account saved' : 'Tracker on this device'}
-          subtitle={hasSavedAccount ? 'Available across your devices.' : 'Add an email to use another device.'}
-          value={hasSavedAccount ? 'Saved' : 'Device'}
+          title={hasSavedAccount ? 'My account' : 'Saved on this device'}
+          subtitle={hasSavedAccount ? undefined : 'Add an email to use another device.'}
+          value={hasSavedAccount ? 'Saved' : undefined}
           valueTone={hasSavedAccount ? 'success' : undefined}
           onClick={(event) => openSheet('account', event)}
         />
-        <ProfileRow Icon={SlidersHorizontal} tone="sage" title="What I track" subtitle="Choose your check-in areas." value={`${trackingCount} on`} onClick={(event) => openSheet('tracking', event)} />
-        <ProfileRow Icon={IdentificationCard} title="My health background" subtitle="Review what personalizes Maisie." value={backgroundProgress.complete ? 'Review' : `${Math.round(backgroundProgress.ratio * 100)}%`} onClick={() => navigate('/me/health-background', { state: { from: 'me' } })} />
-        <ProfileRow Icon={Lightbulb} title="Tips and preferences" subtitle="Personalize the guidance you see." onClick={(event) => openSheet('tips', event)} />
-        <ProfileRow Icon={Bell} title="Check-in reminders" subtitle="Set your reminder preference." value={notifyPrefs.periodCheckin ? 'On' : 'Off'} onClick={(event) => openSheet('reminders', event)} />
-        <ProfileRow Icon={Cake} tone="sage" title="Birthday" subtitle="Keep age guidance current." value={birthLabel} onClick={(event) => openSheet('birthday', event)} />
-        {offerHomeScreenInstall && <ProfileRow Icon={DeviceMobile} tone="sage" title="Add Maisie to Home Screen" subtitle="Open Maisie like an app from your iPhone." onClick={(event) => openSheet('install', event)} />}
+        <ProfileRow Icon={SlidersHorizontal} tone="sage" title="What I track" value={`${trackingCount} on`} onClick={(event) => openSheet('tracking', event)} />
+        <ProfileRow Icon={IdentificationCard} title="Health background" value={backgroundProgress.complete ? 'Review' : `${Math.round(backgroundProgress.ratio * 100)}%`} onClick={() => navigate('/me/health-background', { state: { from: 'me' } })} />
+        <ProfileRow Icon={Lightbulb} title="Tips and preferences" onClick={(event) => openSheet('tips', event)} />
+        <ProfileRow Icon={Bell} title="Check-in reminders" value={notifyPrefs.periodCheckin ? 'On' : 'Off'} onClick={(event) => openSheet('reminders', event)} />
+        <ProfileRow Icon={Cake} tone="sage" title="Birthday" value={birthLabel} onClick={(event) => openSheet('birthday', event)} />
+        {offerHomeScreenInstall && <ProfileRow Icon={DeviceMobile} tone="sage" title="Add Maisie to Home Screen" onClick={(event) => openSheet('install', event)} />}
       </ProfileGroup>
 
       <ProfileGroup label="Support and privacy">
-        <ProfileRow Icon={UsersThree} tone="sage" title="People I trust" subtitle="Manage who can see support updates." value="Manage" onClick={(event) => openSheet('support', event)} />
-        <ProfileRow Icon={Database} title="My information" subtitle="Review storage and device controls." onClick={(event) => openSheet('data', event)} />
+        <ProfileRow Icon={UsersThree} tone="sage" title="People I trust" subtitle="Choose who sees updates." onClick={(event) => openSheet('support', event)} />
+        <ProfileRow Icon={Database} title="My information" subtitle="Storage, download and deletion" onClick={(event) => openSheet('data', event)} />
         {features.pilotMode && <ProfileRow Icon={ChartBar} title="Pilot app usage" subtitle="Share combined feature and reliability counts." value={pilotUsageEnabled ? 'On' : 'Off'} valueTone={pilotUsageEnabled ? 'success' : undefined} onClick={(event) => openSheet('usage', event)} />}
         {features.pilotMode && hasSavedAccount && <ProfileRow Icon={ChartBar} title="Pilot choices" subtitle="Change optional activity, feedback, and contact choices." onClick={() => window.dispatchEvent(new Event(PILOT_SETTINGS_EVENT))} />}
         <ProfileRow Icon={Info} title="About Maisie" subtitle="Privacy, sources, terms, and support." onClick={(event) => openSheet('about', event)} />
@@ -357,7 +358,7 @@ function ProfileRow({ Icon, tone, title, subtitle, value, valueTone, onClick }) 
   return (
     <button className="profile-row" type="button" onClick={onClick}>
       <span className={`profile-row__icon ${tone === 'sage' ? 'profile-row__icon--sage' : ''}`} aria-hidden="true"><Icon size={21} weight="regular" /></span>
-      <span className="profile-row__copy"><strong>{title}</strong><span>{subtitle}</span></span>
+      <span className="profile-row__copy"><strong>{title}</strong>{subtitle && <span>{subtitle}</span>}</span>
       {value && <span className={`profile-row__value ${valueTone === 'success' ? 'profile-row__value--success' : ''}`}>{value}</span>}
       <CaretRight className="profile-row__caret" size={17} weight="bold" aria-hidden="true" />
     </button>
@@ -481,8 +482,7 @@ function TipsPanel({ profile, notifyPrefs, updateProfile, dispatch }) {
 function RemindersPanel({ enabled, reminderTime, onChange }) {
   return (
     <div className="profile-panel">
-      <p className="profile-panel__intro">Choose whether Maisie should use your learned period window for reminder preferences.</p>
-      <div className="profile-toggle-list"><Toggle label="Period check-ins" desc="Keep this preference ready for private device reminders." on={enabled} onChange={(periodCheckin) => onChange({ periodCheckin })} /></div>
+      <div className="profile-toggle-list"><Toggle label="Period check-ins" desc="Save a reminder time for your estimated period." on={enabled} onChange={(periodCheckin) => onChange({ periodCheckin })} /></div>
       {enabled && <label className="profile-field" htmlFor="reminder-time"><span>Reminder time</span><input id="reminder-time" className="input" type="time" value={reminderTime} onChange={(event) => onChange({ reminderTime: event.target.value })} /></label>}
       <p className="profile-panel__note">Native iPhone notifications are not enabled yet. Maisie will ask permission before sending any.</p>
     </div>

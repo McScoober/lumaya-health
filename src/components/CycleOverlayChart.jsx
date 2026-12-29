@@ -116,25 +116,28 @@ function SignalChart({ phaseBands, todayX, todayPhase, W, H, padX, cycleDay }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '10px 12px 4px' }}>
+      <div className="phase-chart-choices">
         {SIGNALS.map(s => {
           const Icon = s.Icon
           return (
             <button
               key={s.key}
+              type="button"
+              aria-pressed={activeKey === s.key}
               onClick={() => setActiveKey(s.key)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 4,
-                padding: '5px 12px',
+                padding: '5px 1px',
+                minHeight: 44,
                 borderRadius: 99,
                 fontSize: 12,
-                fontWeight: 600,
+                fontWeight: activeKey === s.key ? 700 : 600,
                 border: activeKey === s.key ? `2px solid ${s.color}` : '2px solid transparent',
                 background: activeKey === s.key ? '#fff' : 'rgba(44,24,16,0.08)',
-                color: activeKey === s.key ? s.color : '#5E3A55',
+                color: '#5E3A55',
                 cursor: 'pointer',
                 transition: 'all 0.15s',
               }}
@@ -211,13 +214,13 @@ function SignalChart({ phaseBands, todayX, todayPhase, W, H, padX, cycleDay }) {
         </>}
 
         {phaseBands.map(p => (
-          <text key={p.label + '-lbl'} x={p.x + p.w / 2} y={H + 16} textAnchor="middle" fontSize={8.5} fill={p.color} fontWeight="700" fontFamily="'DM Sans', sans-serif">
+          <text key={p.label + '-lbl'} x={p.x + p.w / 2} y={H + 16} textAnchor="middle" fontSize={9.5} fill="#5E3A55" fontWeight="700" fontFamily="'DM Sans', sans-serif">
             {p.label}
           </text>
         ))}
       </svg>
 
-      <div style={{
+      {Number.isFinite(cycleDay) && <div style={{
         margin: '4px 12px 12px',
         padding: '10px 14px',
         background: '#fff',
@@ -228,7 +231,7 @@ function SignalChart({ phaseBands, todayX, todayPhase, W, H, padX, cycleDay }) {
         color: '#3F0824',
       }}>
         {signal.insight}
-      </div>
+      </div>}
     </div>
   )
 }

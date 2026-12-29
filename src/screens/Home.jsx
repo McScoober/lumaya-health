@@ -1,26 +1,32 @@
 // Screen 6, Home / daily dashboard (TRD Section 6, 13.2)
-// Calendar view, current phase, today's tip card, one-tap check-in CTA, recent activity.
+// Calendar view, current phase, today's tip card, inline check-in, recent activity.
 // The background + card accents tint to the current predicted phase (13.2.3);
 // BC users get a neutral pink/berry tint (no phase prediction).
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../state/store.jsx'
-import { recordPilotMetric } from '../lib/pilotMetrics.js'
-import { addDays, dateKeyLocal, diffDays, phaseForDateWithObservations, PHASE_META, periodStartKeys } from '../engine/cyclePredictor.js'
+import { saveLabel } from '../lib/saveStatus.js'
+import CheckInStart from '../components/CheckInStart.jsx'
+import { addDays, dateKeyLocal, diffDays, phaseForDateWithObservations, PHASE_META } from '../engine/cyclePredictor.js'
 import { selectDailyTips } from '../engine/tipEngine.js'
 import { deriveBodySignals, groupBodySignals } from '../engine/bodySignals.js'
 import { buildPatternEvidence } from '../engine/patternInsights.js'
 import { buildRouteSummary } from '../engine/routeSummary.js'
 import { evaluateSafetyRules, ruleValue } from '../engine/rules/index.js'
 import { features } from '../config/features.js'
-import { Card, Button } from '../components/ui.jsx'
+import { Card } from '../components/ui.jsx'
+import PeriodDaySheet from '../components/PeriodDaySheet.jsx'
+import UsualCycleLength from '../components/UsualCycleLength.jsx'
+import { periodDate } from '../engine/cycleHistory.js'
 import ProgressiveCheckin from './ProgressiveCheckin.jsx'
+import Masthead from '../components/Masthead.jsx'
 import MaisieLogo from '../components/MaisieLogo.jsx'
+import InfoButton from '../components/InfoButton.jsx'
 import FounderHistory from '../components/FounderHistory.jsx'
 import FoodSupportCard from '../components/FoodSupportCard.jsx'
 import MoodSafetyCard from '../components/MoodSafetyCard.jsx'
 import { foodSensitiveModeIsActive } from '../lib/trackingPreferences.js'
-import { ArrowRight, CalendarBlank, CheckCircle, ClipboardText, SlidersHorizontal } from '@phosphor-icons/react'
+import { ArrowRight, CalendarBlank, ClipboardText } from '@phosphor-icons/react'
 
 function recentCheckInCount(dailyLogs = {}, today = new Date(), days = ruleValue('home.recentLoggingWindowDays')) {
   let count = 0
@@ -36,27 +42,22 @@ function recentCheckInCount(dailyLogs = {}, today = new Date(), days = ruleValue
 
 export default function Home() {
   const navigate = useNavigate()
-  const { state, dispatch, cycleModel, periodForecast } = useStore()
-  const [periodPromptChoice, setPeriodPromptChoice] = useState(null)
-  const [periodPromptSaved, setPeriodPromptSaved] = useState(false)
+  const { state, dispatch, syncStatus, cycleModel, periodForecast, cyclePosition: position } = useStore()
+  const [editingPeriod, setEditingPeriod] = useState(false)
+  const [editingLength, setEditingLength] = useState(false)
+  const [savedPeriodDate, setSavedPeriodDate] = useState(null)
   const now = new Date()
   const todayKey = dateKeyLocal(now)
   const todayLog = state.dailyLogs[todayKey] || {}
   const todayPeriodLog = state.periodLogs[todayKey] || {}
   const periodStartedToday = todayPeriodLog.period === true
-  const checkedInToday = todayLog.checkinCompleted === true
 
-  const periodStarts = periodStartKeys(state.periodLogs)
-  const predictionsReady = state.result?.authoritative === true && state.result.patternsReady === true
-  const supportPhaseInfo = phaseForDateWithObservations(cycleModel, state.periodLogs, now)
-  const supportPhase = supportPhaseInfo.phase
-  const phaseInfo = predictionsReady || periodStartedToday
-    ? phaseForDateWithObservations(cycleModel, state.periodLogs, now)
-    : { phase: null, dayOfCycle: null }
-  const { phase, dayOfCycle } = phaseInfo
+  const phaseInfo = phaseForDateWithObservations(cycleModel, state.periodLogs, now)
+  const phase = phaseInfo.observed ? 'menstrual' : position.phase
+  const supportPhase = cycleModel.onBirthControl ? phaseInfo.phase : phase
   const meta = phase ? PHASE_META[phase] : null
   const prediction = periodForecast.displayable ? periodForecast : null
-  const latestPeriodStartKey = periodStarts[periodStarts.length - 1]
+  const latestPeriodStartKey = position.start
   const daysSinceLatestPeriod = latestPeriodStartKey
     ? diffDays(now, new Date(`${latestPeriodStartKey}T00:00:00`))
     : null
@@ -68,31 +69,32 @@ export default function Home() {
     daysSinceLatestPeriod >= ruleValue('cycle.earlyPromptMinimumDays') &&
     daysSinceLatestPeriod <= ruleValue('cycle.earlyPromptMaximumDays')
   const possiblePeriodToday = todayPeriodLog.status === 'possible' && todayPeriodLog.period !== true
-  const shouldShowPeriodStartCard = (possiblePeriodToday || isPeriodAskWindow || isEarlyPeriodAskWindow) &&
-    (!todayPeriodLog.periodPromptAnswered || periodStartedToday || possiblePeriodToday)
-  const baselineTitle = periodStartedToday
-    ? 'Period logged today'
-    : checkedInToday
-      ? 'Today is logged'
-      : latestPeriodStartKey
-        ? 'Building your baseline'
-        : 'Ready when you are'
+  const promptDue = !periodStartedToday && !todayPeriodLog.periodPromptAnswered &&
+    (possiblePeriodToday || isPeriodAskWindow || isEarlyPeriodAskWindow)
+  const phaseLabel = meta && (phase === 'menstrual' ? 'Estimated period' : meta.label.charAt(0).toUpperCase() + meta.label.slice(1))
+  const showCycleDay = !phaseInfo.observed && position.day != null
   const phaseSubtitle = phaseInfo.observed
-    ? `Period day ${phaseInfo.dayOfPeriod || 1} · Logged today`
-    : meta
-      ? `${meta.label.charAt(0).toUpperCase()}${meta.label.slice(1)}${dayOfCycle === null ? '' : ` · Cycle day ${dayOfCycle + 1}`}`
-      : baselineTitle
-  const phaseDetail = phaseInfo.observed
-    ? 'View or edit period details'
-    : !prediction
-      ? periodForecast.status === 'too-variable'
-        ? `Rough timing: week of ${periodForecast.estimateWeekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. Your recent dates vary, so this may be off.`
-        : 'Keep logging to build your cycle context'
-      : prediction.status === 'later-than-range'
-        ? 'Later than this estimate? Dates can shift from cycle to cycle.'
-        : prediction.status === 'within-range'
-          ? 'Your estimated start range is around now'
-          : `Estimated start in about ${Math.max(0, prediction.daysUntil)} day${prediction.daysUntil === 1 ? '' : 's'}`
+    ? phaseInfo.loggedPeriodDays ? 'Period logged' : `Period day ${phaseInfo.dayOfPeriod}`
+    : showCycleDay ? `Cycle day ${position.day}` : 'Your period'
+  let phaseDetail = ''
+  if (phaseInfo.observed) {
+    const start = phaseInfo.observedPeriodStart
+    const dates = start === todayKey ? periodDate(todayKey) : `${periodDate(start)} – ${periodDate(todayKey)}`
+    const recordedDates = phaseInfo.loggedPeriodDays ? `${phaseInfo.loggedPeriodDays} days since ${periodDate(start)}` : dates
+    phaseDetail = `Recorded ${recordedDates}${todayPeriodLog.flow ? ` · ${todayPeriodLog.flow} flow` : ''}`
+  } else if (promptDue) {
+    phaseDetail = possiblePeriodToday ? 'Still on your period today?' : 'Did your period start today?'
+  } else if (periodForecast.calendarWindows.length) {
+    const next = periodForecast.calendarWindows[0]
+    const from = periodDate(dateKeyLocal(next.earliestStart))
+    const to = periodDate(dateKeyLocal(next.latestStart))
+    const rough = ['initial', 'variable'].includes(periodForecast.planningMode)
+    phaseDetail = `${rough ? 'Rough estimate' : 'Estimated start'} · ${from} – ${to}`
+  } else if (periodForecast.planningMode === 'past') {
+    phaseDetail = 'The last estimate has passed. Check your dates in the calendar.'
+  } else if (latestPeriodStartKey) {
+    phaseDetail = `Last period started ${periodDate(latestPeriodStartKey)}`
+  }
 
   const tipSelection = useMemo(() => selectDailyTips({
     phase: supportPhase,
@@ -104,6 +106,7 @@ export default function Home() {
     date: now,
   }), [supportPhase, state.notifyPrefs.phaseTips, state.profile, state.dailyLogs, state.periodLogs, state.tipHistory, todayKey])
   const tip = tipSelection.primary
+  const tipAction = tip?.action || tip?.text || tip?.actions?.[0]
   const foodSensitive = useMemo(
     () => foodSensitiveModeIsActive(state.profile, state.dailyLogs),
     [state.profile, state.dailyLogs],
@@ -127,7 +130,6 @@ export default function Home() {
     const bodyItems = signalGroups.changed.map((signal) => ({
       id: signal.id,
       title: signal.id === 'energy' ? 'Your energy has been lower recently' : `${signal.title} changed recently`,
-      body: signal.desc,
     }))
     const extraItems = patternEvidence.recurring
       .filter((item) => !['fatigue', 'mood-timing'].includes(item.id))
@@ -144,8 +146,8 @@ export default function Home() {
   )
   const safety = useMemo(() => evaluateSafetyRules({ dailyLogs: state.dailyLogs, now }), [state.dailyLogs, todayKey])
   const moodSafety = safety.mood
-
-
+  const hasSummary = routeSummary.loggedDays >= ruleValue('gates.defaultCheckIns')
+  const flagCount = routeSummary.stage === 'flags' ? routeSummary.flags.length : 0
 
   // Phase tint variables for the screen (13.2.3)
   const tintStyle = meta
@@ -156,83 +158,68 @@ export default function Home() {
   const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening'
   const recentLogs = recentCheckInCount(state.dailyLogs, now)
 
-  function savePeriodPrompt() {
-    if (periodPromptChoice === null) return
-    dispatch({
-      type: 'UPDATE_PERIOD_STATUS',
-      dateKey: todayKey,
-      period: periodPromptChoice,
-      periodPromptAnswered: true,
-    })
-    setPeriodPromptSaved(true)
-  }
-
   return (
-    <div className="screen screen--pad-bottom" style={tintStyle}>
-      {/* Header */}
-      <div className="row row--between" style={{ marginBottom: 4 }}>
-        <div>
-          <MaisieLogo variant="wordmark" width={150} style={{ marginBottom: 12 }} />
-          <p className="eyebrow" style={{ color: 'var(--phase-accent)' }}>{greeting}</p>
-          <h1 style={{ margin: 0, fontSize: 26 }}>{firstName}</h1>
-        </div>
-        <div className="center">
-          <div className="big-num" style={{ fontSize: 26, color: 'var(--phase-accent)' }}>
-            {recentLogs}
+    <div className="screen screen--pad-bottom screen--branded home-screen" style={tintStyle}>
+      <Masthead
+        eyebrow={greeting}
+        title={firstName}
+        overlap
+        above={
+          <div className="home-brand-row">
+            <span className="masthead__brand"><MaisieLogo size={30} /> Maisie</span>
+            <span className="home-week"><strong>{recentLogs}</strong> {recentLogs === 1 ? 'day' : 'days'} logged this week</span>
           </div>
-          <div className="muted" style={{ fontSize: 11 }}>days logged this week</div>
+        }
+      />
+
+      <section className="home-cycle-row" aria-labelledby="home-cycle-title">
+        <div className="home-cycle-row__label">
+          <CalendarBlank size={18} weight="duotone" aria-hidden="true" /> My cycle
+          <span role="status">{savedPeriodDate === todayKey && saveLabel(syncStatus)}</span>
         </div>
-      </div>
+        <h2 id="home-cycle-title">{phaseSubtitle}{showCycleDay && phaseLabel && <small>{phaseLabel}</small>}</h2>
+        {phaseDetail && <p>{phaseDetail}</p>}
+        {savedPeriodDate === todayKey && periodStartedToday && periodForecast.planningMode === 'needs-length' &&
+          <button type="button" className="cycle-length-link" aria-haspopup="dialog"
+            onClick={() => setEditingLength(true)}>Add usual cycle length</button>}
+        <div className="home-cycle-actions">
+          <button type="button" className="btn btn--primary" onClick={() => setEditingPeriod(true)}>
+            {periodStartedToday ? 'Update period' : 'Log period'}
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={() => navigate('/patterns?tab=calendar')}>
+            View calendar
+          </button>
+        </div>
+      </section>
+      {editingLength && <UsualCycleLength onClose={() => setEditingLength(false)} />}
+      {editingPeriod && (
+        <PeriodDaySheet dateKey={todayKey} key={`period-${todayKey}`} onClose={() => setEditingPeriod(false)}
+          onSave={() => { setSavedPeriodDate(todayKey); setEditingPeriod(false) }} />
+      )}
 
       <FounderHistory />
 
-      <button type="button" className={`home-quick-checkin${checkedInToday ? ' home-quick-checkin--complete' : ''}`} onClick={() => {
-        if (!checkedInToday) void recordPilotMetric('checkin_started')
-        navigate('/log')
-      }}>
-        <span className="home-quick-checkin__icon" aria-hidden="true">
-          {checkedInToday ? <CheckCircle size={25} weight="fill" /> : <SlidersHorizontal size={24} weight="duotone" />}
-        </span>
-        <span className="home-quick-checkin__copy">
-          <strong>{checkedInToday ? "Today's check-in is complete" : 'Quick check-in'}</strong>
-          <small>{checkedInToday ? 'Review or change today’s answers' : 'Mood, energy, sleep, pain, and more'}</small>
-        </span>
-        <span className="home-quick-checkin__meta">
-          <small>{checkedInToday ? 'Edit' : 'About 1 min'}</small>
-          <ArrowRight size={19} weight="bold" aria-hidden="true" />
-        </span>
-      </button>
+      <CheckInStart key={todayKey} dateKey={todayKey} log={todayLog} />
 
       {moodSafety.active && <div style={{ marginTop: 14 }}><MoodSafetyCard /></div>}
 
       {tip && (
         <section className="home-section" aria-labelledby="home-tip-title">
-          <h2 id="home-tip-title" className="home-section__title">For you today</h2>
           <Card accent className="home-tip-card">
-            <div className="home-tip-card__label">
-              {tip.origin === 'predicted-phase'
-                ? 'Based on your estimated cycle phase'
-                : tip.origin === 'recent-check-in' ? 'From your check-ins' : 'Getting started'}
+            <div className="home-tip-card__heading">
+              <h2 id="home-tip-title" className="home-tip-card__headline">{tip.headline || 'Today’s tip'}</h2>
+              <InfoButton title="Why this tip?">
+                <p>{tip.why || tip.context || (tip.origin === 'predicted-phase'
+                  ? 'Maisie picked this tip using your estimated cycle phase. You can turn off phase-based tips in Me under Tips and preferences.'
+                  : tip.origin === 'recent-check-in'
+                    ? 'Maisie picked this tip based on your recent check-ins.'
+                    : 'This is a general suggestion to help you get started.')}</p>
+              </InfoButton>
             </div>
-            {tip.headline && <h3 className="home-tip-card__headline">{tip.headline}</h3>}
-            {(tip.text || tip.actions?.[0]) && (
-              <p className="home-tip-card__text">
-                {tip.text || tip.actions[0]}
-              </p>
-            )}
-            {tip.origin === 'recent-check-in' && tip.why && <p style={{
-              margin: '12px 0 0',
-              paddingTop: 12,
-              borderTop: '1px solid color-mix(in srgb, var(--phase-accent) 28%, transparent)',
-              color: '#5E3A55',
-              fontSize: 12.5,
-              lineHeight: 1.5,
-            }}>
-              {tip.why}
-            </p>}
+            {tipAction && <p className="home-tip-card__text">{tipAction}</p>}
             {signalGroups.changed[0] && (
               <button type="button" className="home-tip-card__link" onClick={() => navigate(`/patterns?tab=signals&signal=${signalGroups.changed[0].id}`)}>
-                See the pattern <ArrowRight size={16} weight="bold" aria-hidden="true" />
+                View recent patterns <ArrowRight size={16} weight="bold" aria-hidden="true" />
               </button>
             )}
           </Card>
@@ -250,7 +237,7 @@ export default function Home() {
           <div className="home-attention-list">
             {attentionItems.map((item) => (
               <button key={item.id} type="button" className="home-attention-row" onClick={() => navigate(`/patterns?tab=signals&signal=${item.id}`)}>
-                <span><strong>{item.title}</strong><small>{item.body}</small></span>
+                <strong>{item.title}</strong>
                 <ArrowRight size={18} weight="bold" aria-hidden="true" />
               </button>
             ))}
@@ -258,93 +245,21 @@ export default function Home() {
         </section>
       )}
 
-      <section className="home-section" aria-labelledby="home-keep-going-title">
-        <h2 id="home-keep-going-title" className="home-section__title">Keep going</h2>
+      <section className="home-section" aria-label="More options">
         <div className="home-task-list">
           <ProgressiveCheckin />
           {features.routeSummary && (
-            <button type="button" className="home-route-entry" onClick={() => navigate(routeSummary.loggedDays >= ruleValue('gates.defaultCheckIns') ? '/route/summary' : '/route')}>
+            <button type="button" className="home-route-entry" onClick={() => navigate(hasSummary ? '/route/summary' : '/route')}>
               <span className="home-route-entry__icon"><ClipboardText size={22} weight="duotone" /></span>
-              <span><strong>Prepare for a health conversation</strong><small>{routeSummary.loggedDays >= ruleValue('gates.defaultCheckIns') ? (routeSummary.stage === 'flags' && routeSummary.flags.length ? `${routeSummary.flags.length} ${routeSummary.flags.length === 1 ? 'item' : 'items'} worth discussing` : `${routeSummary.loggedDays} logged days ready to review`) : 'Use your saved check-ins to get ready'}</small></span>
+              <span>
+                <strong>{hasSummary ? 'Review my patterns' : 'Visit prep & care options'}</strong>
+                {hasSummary && flagCount > 0 && <small>{flagCount} {flagCount === 1 ? 'item' : 'items'} worth discussing</small>}
+              </span>
               <ArrowRight size={19} aria-hidden="true" />
             </button>
           )}
         </div>
       </section>
-
-      <button type="button" className="home-cycle-row" onClick={() => navigate('/patterns?tab=calendar')}>
-        <CalendarBlank size={21} weight="duotone" aria-hidden="true" />
-        <span><strong>{phaseSubtitle}</strong><small>{phaseDetail}</small></span>
-        <ArrowRight size={18} weight="bold" aria-hidden="true" />
-      </button>
-
-      {(shouldShowPeriodStartCard || periodPromptSaved) && (
-        <Card style={{ marginTop: 14, background: 'var(--lavender-100)', borderColor: 'var(--border-strong)' }}>
-          {periodPromptSaved ? (
-            <div role="status">
-              <p style={{ margin: '0 0 4px', color: '#3F0824', fontSize: 15, fontWeight: 700 }}>
-                {periodPromptChoice ? 'Your period is logged for today.' : 'Saved for today.'}
-              </p>
-              <p style={{ margin: 0, color: '#5E3A55', fontSize: 13.5, lineHeight: 1.45 }}>
-                {periodPromptChoice
-                  ? 'The first marked day of this period is used as its start.'
-                  : 'You can change this later from your calendar.'}
-              </p>
-            </div>
-          ) : periodStartedToday ? (
-            <>
-              <p style={{ margin: '0 0 4px', color: '#3F0824', fontSize: 15, fontWeight: 700 }}>
-                Your period is logged for today.
-              </p>
-              <p style={{ margin: 0, color: '#5E3A55', fontSize: 13.5, lineHeight: 1.45 }}>
-                The first marked day of this period is used as its start.
-              </p>
-            </>
-          ) : (
-            <>
-              <p style={{ margin: '0 0 10px', color: '#3F0824', fontSize: 15, fontWeight: 700 }}>
-                {possiblePeriodToday
-                  ? 'Still on your period today?'
-                  : prediction
-                    ? 'Did your period start today?'
-                    : 'Are you on your period today?'}
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={periodPromptChoice === true}
-                  onClick={() => setPeriodPromptChoice(true)}
-                  style={{
-                    width: '100%',
-                    justifyContent: 'center',
-                  }}
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={periodPromptChoice === false}
-                  onClick={() => setPeriodPromptChoice(false)}
-                  style={{
-                    width: '100%',
-                    justifyContent: 'center',
-                  }}
-                >
-                  Not today
-                </button>
-              </div>
-              <Button block disabled={periodPromptChoice === null} onClick={savePeriodPrompt} style={{ marginTop: 10 }}>
-                Save answer
-              </Button>
-            </>
-          )}
-        </Card>
-      )}
-
-
-
     </div>
   )
 }

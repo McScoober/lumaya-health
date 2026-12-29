@@ -10,16 +10,29 @@ function entry(copy) {
   })
 }
 
+// Keep the full reading available while Home shows just the action.
+function recentCareTip(observation, action, detail) {
+  return entry({
+    text: [observation, action, detail].filter(Boolean).join(' '),
+    action,
+    context: [observation, detail].filter(Boolean).join(' '),
+  })
+}
+
 export const TIP_COPY_REGISTRY = Object.freeze({
-  'recent.pain-comfort-01': entry({
-    text: 'You logged pain recently. If warmth or rest usually helps you, keep that option close. If it is not helping, Route can help you organize what to bring up at a visit.',
-  }),
-  'recent.sleep-reset-01': entry({
-    text: 'You logged shorter sleep or not feeling rested a few times. Setting out what you need for tomorrow may make tonight a little easier.',
-  }),
-  'recent.energy-pacing-01': entry({
-    text: 'Lower energy came up in a few check-ins. Pick one thing to focus on today, and leave room for a pause.',
-  }),
+  'recent.pain-comfort-01': recentCareTip(
+    'You logged pain recently.',
+    'If warmth or rest usually helps with pain, make time for it today.',
+    'If pain is still getting in the way, Support can help you organize what to bring up at a visit.',
+  ),
+  'recent.sleep-reset-01': recentCareTip(
+    'You logged shorter sleep or not feeling rested a few times.',
+    'Setting out what you need for tomorrow may make tonight a little easier.',
+  ),
+  'recent.energy-pacing-01': recentCareTip(
+    'Lower energy came up in a few check-ins.',
+    'Pick one thing to focus on today, and leave room for a pause.',
+  ),
   'recent.fuel-regular-01': entry({
     text: 'You logged fewer meals than usual recently. If it feels okay, choose something familiar and easy to have today.',
   }),
@@ -27,7 +40,7 @@ export const TIP_COPY_REGISTRY = Object.freeze({
     text: 'Water was easy to miss in a couple of recent check-ins. Keeping a drink nearby may make it easier to remember today.',
   }),
   'recent.route-pain-01': entry({
-    text: 'Pain showed up in several recent check-ins. Route can help you review the pattern and prepare for a visit.',
+    text: 'Pain showed up in several recent check-ins. Support can help you review the pattern and prepare for a visit.',
   }),
   'recent.mood-gentle-01': entry({
     headline: 'Make today a little lighter.',
@@ -36,7 +49,7 @@ export const TIP_COPY_REGISTRY = Object.freeze({
   }),
   'recent.mood-timing-01': entry({
     headline: 'Your mood timing is worth reviewing.',
-    action: 'Open Route to see the before-and-after pattern and prepare what you want to ask.',
+    action: 'Open Support to see the before-and-after pattern and prepare what you want to ask.',
     why: 'Mood changes appeared before a logged period and affected your day.',
   }),
   'fallback.phase-disabled': entry({

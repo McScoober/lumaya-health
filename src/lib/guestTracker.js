@@ -49,9 +49,13 @@ export function readGuestTracker(storage) {
     const migrated = migrateStoreV3(saved, hasLegacyRoutePreferences(storage)
       ? { routePreferences: readRoutePreferences(storage) }
       : undefined)
-    storage.setItem(GUEST_TRACKER_KEY, JSON.stringify(guestSnapshot(migrated)))
-    for (const key of LEGACY_GUEST_TRACKER_KEYS) storage.removeItem(key)
-    clearLegacyRoutePreferences(storage)
+    // A full device can still read the last good copy. Never delete it
+    // because writing the migrated copy failed.
+    try {
+      saveGuestTracker(storage, migrated)
+    } catch {
+      // The store retries the write and shows the device save status.
+    }
     return migrated
   } catch {
     storage.removeItem(GUEST_TRACKER_KEY)

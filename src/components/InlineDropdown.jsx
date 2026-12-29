@@ -56,10 +56,11 @@ export default function InlineDropdown({ id, value, options, placeholder, onChan
         triggerRef.current?.focus({ preventScroll: true })
       }
     }
-    document.addEventListener('pointerdown', closeOutside)
+    // Let the tap land before closing a menu can shift the scroll position.
+    document.addEventListener('click', closeOutside, true)
     document.addEventListener('keydown', closeOnEscape)
     return () => {
-      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('click', closeOutside, true)
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [open])

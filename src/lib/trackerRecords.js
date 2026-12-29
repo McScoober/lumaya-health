@@ -3,7 +3,13 @@ import { synchronizedPreferences } from '../state/storeMigration.js'
 // Derived scores never enter the observation payload sent to the server.
 export function trackerRecords(state) {
   return {
-    dailyLogs: state.dailyLogs || {},
+    // V2 imports retain a derived painNrs on the device. Sync only the
+    // original pain response, including zero, alongside the other answers.
+    dailyLogs: Object.fromEntries(Object.entries(state.dailyLogs || {}).map(([date, log]) => {
+      if (log?.painNrs === undefined) return [date, log]
+      const { painNrs, ...observation } = log
+      return [date, observation]
+    })),
     periodLogs: Object.fromEntries(Object.entries(state.periodLogs || {})
       .filter(([, log]) => log.status !== 'possible')
       .map(([date, log]) => {

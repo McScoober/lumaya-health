@@ -60,7 +60,7 @@ export default function Settings() {
       </Card>
 
       <div className="card__label" style={{ marginTop: 18 }}>{identity.isMinor ? 'Parent dashboard' : 'Support contact'}</div>
-      <Card onClick={() => navigate('/support')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>
+      <Card onClick={() => navigate('/me')} role="button" tabIndex={0} style={{ cursor: 'pointer' }}>
         <div className="row row--between">
           <span>{identity.isMinor ? 'Manage parent dashboard' : 'Manage support contact'}</span>
           <span className="muted">›</span>

@@ -5,8 +5,8 @@ import { ageBandFromBirthDate, ageBandFromBirthMonthYear } from './age.js'
 import { stateFromSynchronizedPreferences } from '../state/storeMigration.js'
 import { evaluateRules, RULE_CONFIG_VERSION } from '../engine/rules/index.js'
 
-const snapshots = new Map()
-export function clearSyncCache() { snapshots.clear() }
+let snapshots = new Map()
+export function clearSyncCache() { snapshots = new Map() }
 
 function requireClient() {
   if (!supabase) throw new Error('Account services are not configured.')
@@ -52,19 +52,20 @@ export function mergeLoadedHistorySnapshot(userId, history) {
   if (!snapshot) return
   snapshots.set(userId, {
     ...snapshot,
-    dailyLogs: { ...snapshot.dailyLogs, ...(history.dailyLogs || {}) },
-    periodLogs: { ...snapshot.periodLogs, ...(history.periodLogs || {}) },
+    dailyLogs: { ...history.dailyLogs, ...snapshot.dailyLogs },
+    periodLogs: { ...history.periodLogs, ...snapshot.periodLogs },
   })
 }
 
 export async function loadHistoryRange(userId, start, end) {
   requireClient()
+  const session = snapshots
   const [daily, periods] = await Promise.all([
     datedRows('daily_logs', userId, start, end),
     datedRows('period_days', userId, start, end),
   ])
   const history = { dailyLogs: rowsToLogs(daily), periodLogs: rowsToLogs(periods) }
-  mergeLoadedHistorySnapshot(userId, history)
+  if (session === snapshots) mergeLoadedHistorySnapshot(userId, history)
   return history
 }
 
@@ -75,6 +76,7 @@ export async function loadHistoryPage(userId, beforeDate, months) {
 
 export async function pullFromSupabase(userId) {
   requireClient()
+  const session = snapshots
   const historyStart = initialHistoryStart()
   const [profiles, settings, daily, periods, answers, cycles, screening] = await Promise.all([
     ownRows('profiles', userId), ownRows('tracker_settings', userId),
@@ -83,7 +85,7 @@ export async function pullFromSupabase(userId) {
   ])
   const profile = profiles[0] || {}
   const setting = settings[0]
-  if (!setting) { snapshots.delete(userId); return null }
+  if (!setting) { session.delete(userId); return null }
   const result = screening[0]?.result || null
   const savedAnswers = Object.fromEntries(answers.map((row) => [row.question_key, row.answer]))
   const currentAgeBand = (profile.birth_day
@@ -110,16 +112,20 @@ export async function pullFromSupabase(userId) {
   // Keep the server's saved age in the snapshot. If a birthday changed the
   // derived band, the normal save queue sends that one answer back and
   // recalculates age-sensitive screening rules.
-  snapshots.set(userId, trackerRecords({ ...state, answers: savedAnswers }))
+  session.set(userId, trackerRecords({ ...state, answers: savedAnswers }))
   return state
 }
 
 export async function pushToSupabase(userId, state) {
   requireClient()
-  const { data, error } = await supabase.auth.getUser()
-  if (error || data.user?.id !== userId) throw new Error('Sign in again before saving.')
+  // Freeze the comparison before awaiting Auth. Older days loaded while
+  // this write is in flight must never look like deletions from this edit.
+  const session = snapshots
+  const previous = session.get(userId)
   const current = trackerRecords(state)
-  const changes = diffRecords(snapshots.get(userId), current)
+  const changes = diffRecords(previous, current)
+  const { data, error } = await supabase.auth.getUser()
+  if (session !== snapshots || error || data.user?.id !== userId) throw new Error('Sign in again before saving.')
   const identity = state.identity || {}
   const { error: profileError, status: profileStatus } = await supabase.from('profiles').upsert({
     user_id: userId, name: identity.name?.trim().slice(0, 80) || null,
@@ -136,7 +142,21 @@ export async function pushToSupabase(userId, state) {
     requestError.retryable = !profileStatus || profileStatus >= 500 || profileStatus === 408 || profileStatus === 429
     throw requestError
   }
+  if (session !== snapshots) throw new Error('Account changed before saving.')
   await rpc('save_tracker_changes', { changes, expected_user_id: userId })
+  if (session !== snapshots) throw new Error('Account changed while saving.')
+  // The tracker write has committed independently of the rules write.
+  // Keep any pages fetched in the meantime, without undoing real deletes.
+  const latest = session.get(userId)
+  if (latest && latest !== previous) {
+    for (const group of ['dailyLogs', 'periodLogs']) {
+      current[group] = { ...latest[group], ...current[group] }
+      for (const [date, entry] of Object.entries(changes[group] || {})) {
+        if (entry === null) delete current[group][date]
+      }
+    }
+  }
+  session.set(userId, current)
   const result = evaluateRules({
     answers: state.answers,
     dailyLogs: state.dailyLogs,
@@ -159,7 +179,6 @@ export async function pushToSupabase(userId, state) {
     requestError.retryable = !resultStatus || resultStatus >= 500 || resultStatus === 408 || resultStatus === 429
     throw requestError
   }
-  snapshots.set(userId, current)
   if (missingRulesRpc) return { ...result, serverPersisted: false, ruleVersion: RULE_CONFIG_VERSION }
   return { ...persistedResult, serverPersisted: true, ruleVersion: RULE_CONFIG_VERSION }
 }

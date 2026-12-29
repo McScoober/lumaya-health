@@ -190,6 +190,7 @@ export const LEARN_ARTICLES = [
   }),
   article({
     slug: 'painful-periods',
+    supportLabel: 'Period pain & cramps',
     title: 'Period pain: when it is typical and when it is not',
     subtitle: 'Also called dysmenorrhea',
     category: 'noticing',
@@ -207,6 +208,7 @@ export const LEARN_ARTICLES = [
   }),
   article({
     slug: 'heavy-periods',
+    supportLabel: 'Heavy bleeding',
     title: 'Heavy periods',
     subtitle: 'Also called heavy menstrual bleeding',
     category: 'noticing',
@@ -224,6 +226,7 @@ export const LEARN_ARTICLES = [
   }),
   article({
     slug: 'irregular-missing-periods',
+    supportLabel: 'Irregular or missed periods',
     title: 'Irregular or missing periods',
     subtitle: 'Also called irregular cycles or amenorrhea',
     category: 'noticing',
@@ -240,6 +243,7 @@ export const LEARN_ARTICLES = [
   }),
   article({
     slug: 'acne-hair-hormones',
+    supportLabel: 'Skin & hair changes',
     title: 'Acne, hair, and hormones',
     subtitle: 'Changes during puberty and signs worth asking about',
     category: 'noticing',
@@ -256,6 +260,7 @@ export const LEARN_ARTICLES = [
   }),
   article({
     slug: 'pms-pmdd',
+    supportLabel: 'Mood changes before a period',
     title: 'PMS and PMDD',
     subtitle: 'Why timing and impact matter',
     category: 'noticing',
@@ -390,6 +395,7 @@ export const LEARN_ARTICLES = [
   }),
   article({
     slug: 'sleep-and-pain',
+    supportLabel: 'Sleep, energy & pain',
     title: 'Sleep, energy, and pain',
     subtitle: 'Why rough nights can make hard days feel harder',
     category: 'noticing',

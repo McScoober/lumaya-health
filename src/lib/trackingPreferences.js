@@ -30,6 +30,12 @@ export const DIET_PREFERENCES = [
   'No preference', 'Prefer not to say',
 ]
 
+export const FLOW_OPTIONS = [
+  { value: 'light', label: 'Light' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'heavy', label: 'Heavy' },
+]
+
 export const PERIOD_PRODUCTS = [
   'Pads', 'Tampons', 'Cup', 'Period underwear', 'A mix', 'Prefer not to say',
 ]
@@ -69,6 +75,17 @@ export function profilePayloadForTrackingModules(modules, options = {}) {
   }
   if (restoreFoodContent && normalized.food) payload.sensitiveFoodMode = false
   return payload
+}
+
+// The first four enabled options are also available in the Home check-in.
+const DAILY_SYMPTOMS = [
+  'Cramps', 'Headache', 'Bloating', 'Fatigue',
+  'Back pain', 'Breast tenderness', 'Mood changes', 'Skin breakout',
+  'Nausea', 'Dizziness', 'Discharge changes', 'Sleep trouble',
+]
+
+export function dailySymptomOptions(modules) {
+  return DAILY_SYMPTOMS.filter((symptom) => symptomIsEnabled(symptom, modules))
 }
 
 const SYMPTOM_MODULES = {

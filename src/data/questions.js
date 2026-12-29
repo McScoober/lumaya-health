@@ -34,6 +34,26 @@ export function painLabel(value) {
   return a ? a.label : ''
 }
 
+const PAIN_DESCRIPTIONS = {
+  0: 'No pain at all.',
+  1: 'Barely noticeable and does not affect your usual activities.',
+  2: 'Noticeable at times, but your usual activities still feel easy.',
+  3: 'Noticeable, but you can continue your usual activities.',
+  4: 'Harder to ignore, but you can still do most usual activities.',
+  5: 'Makes some usual activities harder and may slow you down.',
+  6: 'Interrupts some usual activities and can make it harder to focus.',
+  7: 'Pain makes some usual activities difficult and can be hard to ignore.',
+  8: 'Pain makes many usual activities difficult and can make it hard to focus.',
+  9: 'Pain makes most usual activities very difficult and you may need to stop and rest.',
+  10: 'Pain stops you from doing your usual activities.',
+}
+
+export function painDescription(value) {
+  if (PAIN_DESCRIPTIONS[value]) return PAIN_DESCRIPTIONS[value]
+  const anchor = PAIN_ANCHORS.find((item) => value >= item.range[0] && value <= item.range[1])
+  return anchor?.desc || ''
+}
+
 // ---- Personalization (Section 5.2) ----
 // Note: the TRD numbers these P1–P5 but the scoring/prediction text ("P1 = Yes")
 // refers to the hormonal-birth-control answer collected inside the deep check-in.

@@ -1,6 +1,7 @@
 const MAISIE_STORAGE_KEYS = new Set([
   'maisie.identity',
   'maisie.savedArticles',
+  'maisie.savedVisuals',
   'maisie.dailyLog.openClusters',
   'maisie-wellbeing-favorites-v1',
 ])

@@ -71,7 +71,7 @@ test('recent V2 tips use observation-first copy without a separate why line', ()
   assert.equal(selected.primary.headline, undefined)
   assert.equal(selected.primary.why, undefined)
   assert.match(selected.primary.text, /^You logged pain recently\./)
-  assert.match(selected.primary.text, /Route can help you organize what to bring up at a visit\.$/)
+  assert.match(selected.primary.text, /Support can help you organize what to bring up at a visit\.$/)
 })
 
 test('general phase tips use V2 framing and a predicted-phase action', () => {

@@ -1,10 +1,14 @@
 // In-memory tracker state. Signed-in observations are saved through authenticated RPCs.
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { addDays, buildCycleModel, dateKeyLocal, diffDays, periodStartKeys } from '../engine/cyclePredictor.js'
+import { addDays, buildCycleModel, dateKeyLocal, diffDays, periodGroups, periodStartKeys } from '../engine/cyclePredictor.js'
+import { applyPeriodLinks } from '../engine/periodLinks.js'
 import { buildPeriodForecast } from '../engine/periodForecast.js'
+import { recordedCycleHistory } from '../engine/cycleHistory.js'
+import { cyclePosition } from '../engine/cyclePosition.js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js'
 import { pullFromSupabase, pushToSupabase, clearSyncCache, loadHistoryPage, loadHistoryRange } from '../lib/sync.js'
 import { clearLegacyHealthStorage, trackerRecords } from '../lib/trackerRecords.js'
+import { currentSyncStatus } from '../lib/saveStatus.js'
 import { clearSignupDraft, readSignupDraft } from '../lib/signupDraft.js'
 import { bufferedMonthRange, monthCacheKey } from '../lib/historyWindow.js'
 import { recordPilotMetric } from '../lib/pilotMetrics.js'
@@ -19,6 +23,7 @@ import {
   DEFAULT_HISTORY_V3,
   DEFAULT_NUTRITION_V3,
   DEFAULT_TRACKING_V3,
+  medicineFromLog,
   migrateStoreV3,
   STORE_VERSION,
 } from './storeMigration.js'
@@ -149,33 +154,10 @@ function removeOnboardingPeriodLogs(periodLogs = {}) {
   )
 }
 
-function latestPeriodStartFromLogs(periodLogs = {}) {
-  return periodStartKeys(periodLogs).at(-1) || null
-}
-
 function estimatedPeriodLength(periodLogs = {}) {
-  const periodKeys = Object.entries(periodLogs)
-    .filter(([, log]) => log?.period === true)
-    .map(([key]) => key)
-    .sort()
-
-  if (periodKeys.length === 0) return ruleValue('cycle.defaultPeriodDays')
-
-  const runs = []
-  let currentRun = [periodKeys[0]]
-
-  for (let i = 1; i < periodKeys.length; i++) {
-    const prev = parseCheckinDate(periodKeys[i - 1])
-    const current = parseCheckinDate(periodKeys[i])
-    if (prev && current && diffDays(current, prev) === 1) {
-      currentRun.push(periodKeys[i])
-    } else {
-      runs.push(currentRun)
-      currentRun = [periodKeys[i]]
-    }
-  }
-  runs.push(currentRun)
-
+  const runs = periodGroups(periodLogs).filter(run =>
+    diffDays(parseCheckinDate(run.at(-1)), parseCheckinDate(run[0])) + 1 === run.length)
+  if (!runs.length) return ruleValue('cycle.defaultPeriodDays')
   const average = runs.reduce((sum, run) => sum + run.length, 0) / runs.length
   return Math.max(
     ruleValue('cycle.estimatedPeriodMinimumDays'),
@@ -233,10 +215,60 @@ function addPossiblePeriodDays(periodLogs = {}, startKey) {
   return next
 }
 
-function confirmedPeriodRunStart(periodLogs = {}, dateKey) {
-  const explicit = periodStartKeys(periodLogs).filter((key) => key <= dateKey).at(-1)
-  if (explicit) return explicit
-  return Object.keys(periodLogs).filter((key) => key <= dateKey && periodLogs[key].period === true).sort()[0] || dateKey
+function updatedPeriodEntry(prev, { dateKey, period, flow, editedAt, source = 'manual', periodPromptAnswered }) {
+  const entry = { ...prev }
+  if (period !== undefined) {
+    delete entry.estimatedFrom
+    Object.assign(entry, { period, source, status: period ? 'confirmed' : 'not_period' })
+    if (!period) entry.periodStart = false
+  }
+  if (periodPromptAnswered !== undefined) entry.periodPromptAnswered = periodPromptAnswered
+  if (period && flow) entry.flow = flow
+  if (period === false || flow === '') delete entry.flow
+  if (editedAt || Object.keys(prev).length || dateKey !== dateKeyLocal()) {
+    entry.editedAt = editedAt || new Date().toISOString()
+  }
+  return entry
+}
+
+// Rebuild estimates once for the final runs. A removed day can split one
+// period in two, and a new day can join runs on opposite sides of a month.
+function editPeriodLogs(previous, edits, choices) {
+  let logs = { ...previous }
+  const refresh = new Set()
+  for (const edit of edits) {
+    const key = edit.dateKey
+    const prev = previous[key] || {}
+    logs[key] = updatedPeriodEntry(prev, edit)
+    if (prev.estimatedFrom) refresh.add(prev.estimatedFrom)
+    if (prev.period === true) refresh.add(confirmedPeriodRunStart(previous, key))
+  }
+  for (const { dateKey } of edits) {
+    if (logs[dateKey].period) refresh.add(confirmedPeriodRunStart(logs, dateKey))
+    const nextDay = dateKeyLocal(addDays(parseCheckinDate(dateKey), 1))
+    if (previous[nextDay]?.period) refresh.add(confirmedPeriodRunStart(previous, nextDay))
+    if (logs[nextDay]?.period) refresh.add(confirmedPeriodRunStart(logs, nextDay))
+  }
+  const linked = applyPeriodLinks(previous, logs, choices)
+  for (const [key, entry] of Object.entries(linked)) {
+    if (logs[key] !== entry) refresh.add(key)
+  }
+  logs = linked
+  const starts = periodStartKeys(logs)
+  for (const start of refresh) logs = clearPossibleDaysFromStart(logs, start)
+  for (const start of refresh) {
+    if (starts.includes(start)) logs = addPossiblePeriodDays(logs, start)
+  }
+  return { periodLogs: logs, starts }
+}
+
+function confirmedPeriodRunStart(logs, key) {
+  let start = key
+  while (true) {
+    const previous = dateKeyLocal(addDays(parseCheckinDate(start), -1))
+    if (!logs[previous]?.period) return start
+    start = previous
+  }
 }
 
 function normalizeFlagId(id) {
@@ -321,8 +353,13 @@ export function reducer(state, action) {
       return { ...freshState(), ...normalizeSavedHealth(action.payload), accountId: action.payload.userId }
 
     case 'MERGE_HISTORY': {
-      const dailyLogs = { ...state.dailyLogs, ...(action.dailyLogs || {}) }
-      let periodLogs = { ...state.periodLogs, ...(action.periodLogs || {}) }
+      // Neighbouring months overlap. A delayed read must not
+      // overwrite edits made while the previous month was on screen.
+      const dailyLogs = { ...action.dailyLogs, ...state.dailyLogs }
+      let periodLogs = { ...state.periodLogs }
+      for (const [key, entry] of Object.entries(action.periodLogs || {})) {
+        if (!periodLogs[key] || periodLogs[key].status === 'possible') periodLogs[key] = entry
+      }
       for (const start of periodStartKeys(periodLogs)) periodLogs = addPossiblePeriodDays(periodLogs, start)
       return {
         ...state,
@@ -552,6 +589,12 @@ export function reducer(state, action) {
       const fieldsToClear = new Set(clearOptionalDetails
         ? ['painTiming', 'reliefAttempted', 'reliefReceived', 'bleedingExperience', 'bleedingDuration']
         : clearOptionalFields)
+      // Replacing a scored mood with Mixed must also remove its old score.
+      if (fieldsToClear.has('mood')) {
+        if (mood === undefined) delete updatedLog.mood
+        if (vibe === undefined) delete updatedLog.vibe
+        if (vibeLabel === undefined) delete updatedLog.vibeLabel
+      }
       if (fieldsToClear.has('painTiming') && !painTiming) delete updatedLog.painTiming
       if (fieldsToClear.has('reliefAttempted') && !reliefAttempted?.length) delete updatedLog.reliefAttempted
       if (fieldsToClear.has('reliefReceived') && (
@@ -568,14 +611,29 @@ export function reducer(state, action) {
           item === '' || item === null || item === undefined ||
           (typeof item === 'object' && Object.values(item).every((nested) => !nested))
         ))
-        if (value === '' || value === null || value === undefined || value === false || emptyObject) delete updatedLog[field]
+        if (value === '' || value === null || value === undefined || emptyObject) delete updatedLog[field]
       }
-      if (medicineTaken !== undefined || medicineRelief) {
-        delete updatedLog.reliefAttempted
-        delete updatedLog.reliefReceived
+      // A full edit includes untouched answers and empty defaults. Only retire
+      // the older medicine answer on a correction, keeping other ways of coping.
+      if (Array.isArray(prev.reliefAttempted) && (medicineTaken !== undefined || medicineRelief !== undefined)) {
+        const saved = medicineFromLog(prev)
+        if ((medicineTaken !== undefined && medicineTaken !== saved.medicineTaken) ||
+          (medicineRelief !== undefined && medicineRelief !== saved.medicineRelief)) {
+          const otherRelief = prev.reliefAttempted.filter(item =>
+            item !== 'Pain medicine' && !(medicineTaken && item === 'Nothing yet'))
+          if (otherRelief.length) updatedLog.reliefAttempted = otherRelief
+          else {
+            delete updatedLog.reliefAttempted
+            delete updatedLog.reliefReceived
+          }
+        }
       }
+      if (medicineTaken === false || medicineTaken === null) delete updatedLog.medicineRelief
       if (safetyConcern === false) delete updatedLog.safetyConcern
-      if (bleeding) delete updatedLog.bleedingExperience
+      // Product counts and clots do not replace an earlier soaking answer.
+      if (bleeding?.flooding !== undefined && bleeding.flooding !== (prev.bleeding?.flooding ?? null)) {
+        delete updatedLog.bleedingExperience
+      }
       const dailyLogs = {
         ...state.dailyLogs,
         [dateKey]: updatedLog,
@@ -601,63 +659,62 @@ export function reducer(state, action) {
       return next
     }
 
+    case 'SAVE_PERIOD_DATES':
     case 'UPDATE_PERIOD_STATUS': {
-      const { dateKey, period, periodPromptAnswered, flow, editedAt } = action
-      const prev = state.periodLogs[dateKey] || {}
-      const savedEditedAt = editedAt || (Object.keys(prev).length > 0 || dateKey !== dateKeyLocal() ? new Date().toISOString() : undefined)
-      const { status: _status, estimatedFrom: _estimatedFrom, ...cleanPrev } = prev
-      const source = action.source || 'manual'
-      const estimateStartKey = prev.status === 'possible' ? prev.estimatedFrom : dateKey
-      let periodLogs = clearPossibleDaysFromStart(state.periodLogs, estimateStartKey)
+      const batch = action.type === 'SAVE_PERIOD_DATES'
+      const edits = batch ? Object.entries(action.changes).map(([dateKey, period]) => ({
+        dateKey, period, periodPromptAnswered: true, editedAt: action.editedAt,
+      })) : [action]
+      const today = dateKeyLocal()
+      if (batch && (!edits.length || edits.some(({ dateKey, period }) =>
+        !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey > today ||
+        dateKeyLocal(parseCheckinDate(dateKey)) !== dateKey || typeof period !== 'boolean'))) return state
 
-      const updatedPeriodLog = {
-        ...(period === undefined ? prev : cleanPrev),
-        ...(period !== undefined ? { period } : {}),
-        ...(period === true ? {
-          source,
-          status: 'confirmed',
-        } : {}),
-        ...(period === false ? {
-          periodStart: false,
-          source,
-          status: 'not_period',
-        } : {}),
-        ...(periodPromptAnswered !== undefined ? { periodPromptAnswered } : {}),
-        ...(period === true && flow ? { flow } : {}),
-        ...(savedEditedAt ? { editedAt: savedEditedAt } : {}),
-      }
-      if (period === false || flow === '') delete updatedPeriodLog.flow
+      const { periodLogs, starts } = editPeriodLogs(state.periodLogs, edits, action.periodChoices)
+      if (!batch && action.period === undefined) return { ...state, periodLogs, periodUndo: null }
+      // Account summaries cover older starts whose daily rows aren't loaded.
+      const history = state.cycles?.length ? recordedCycleHistory(periodLogs, state.cycles, today) : null
+      const answers = { ...state.answers,
+        lastStart: history ? history.current?.start : starts.at(-1),
+        prevStart: history ? history.intervals.at(-1)?.from : starts.at(-2) }
+      if (answers.started === 'Not yet' && edits.some(edit => edit.period)) answers.started = 'Yes'
 
-      periodLogs = {
-        ...periodLogs,
-        [dateKey]: updatedPeriodLog,
+      let periodUndo = null
+      if (batch) {
+        // An in-memory patch only. Daily check-ins and other profile fields
+        // stay out of Undo and the patch never enters trackerRecords.
+        const before = {}
+        const changed = new Set([...Object.keys(state.periodLogs), ...Object.keys(periodLogs)])
+        for (const key of changed) {
+          if (state.periodLogs[key] !== periodLogs[key]) before[key] = state.periodLogs[key]
+        }
+        const priorAnswers = {}
+        for (const key of ['started', 'lastStart', 'prevStart']) {
+          if (key in state.answers) priorAnswers[key] = state.answers[key]
+        }
+        periodUndo = { id: action.id, before, priorAnswers,
+          confirmedTier2: state.confirmedTier2, pendingTier2: state.pendingTier2 }
       }
+      return { ...state, answers, periodLogs, periodUndo, confirmedTier2: [], pendingTier2: [],
+        result: evaluateStateRules({ answers, dailyLogs: state.dailyLogs, periodLogs }) }
+    }
 
-      if (period === true) {
-        const runStartKey = confirmedPeriodRunStart(periodLogs, dateKey)
-        periodLogs = addPossiblePeriodDays(clearPossibleDaysFromStart(periodLogs, runStartKey), runStartKey)
+    case 'UNDO_PERIOD_DATES': {
+      const undo = state.periodUndo
+      if (!undo || undo.id !== action.id) return state
+      const periodLogs = { ...state.periodLogs }
+      for (const [key, entry] of Object.entries(undo.before)) {
+        if (entry === undefined) delete periodLogs[key]
+        else periodLogs[key] = entry
       }
-
-      let next = {
-        ...state,
-        periodLogs,
-        ...(period === true && state.answers.started === 'Not yet'
-          ? { answers: { ...state.answers, started: 'Yes', lastStart: dateKey } }
-          : {}),
+      const { priorAnswers, confirmedTier2, pendingTier2 } = undo
+      const answers = { ...state.answers }
+      for (const key of ['started', 'lastStart', 'prevStart']) {
+        if (key in priorAnswers) answers[key] = priorAnswers[key]
+        else delete answers[key]
       }
-
-      // Refresh eligibility on additions and removals, without treating a new
-      // period date as evidence that old symptom answers have recurred.
-      if (period === undefined) return next
-      const starts = periodStartKeys(periodLogs)
-      const answers = {
-        ...next.answers,
-        lastStart: starts.at(-1) || undefined,
-        prevStart: starts.at(-2) || undefined,
-      }
-      const result = evaluateStateRules({ answers, dailyLogs: state.dailyLogs, periodLogs })
-      next = { ...next, answers, result, confirmedTier2: [], pendingTier2: [] }
-      return next
+      return { ...state, periodLogs, answers, confirmedTier2, pendingTier2, periodUndo: null,
+        result: evaluateStateRules({ answers, dailyLogs: state.dailyLogs, periodLogs }) }
     }
 
     case 'ADD_MESSAGE':
@@ -791,11 +848,35 @@ function initialState() {
     : { ...base, ...normalizeSavedHealth(migrateStoreV3(base, { routePreferences: readRoutePreferences(window.localStorage) })) }
 }
 
+// A check-in can stay open overnight or resume after the phone sleeps.
+function useLocalDay() {
+  const [day, setDay] = useState(() => dateKeyLocal())
+  useEffect(() => {
+    let timer
+    function refresh() {
+      clearTimeout(timer)
+      const now = new Date()
+      setDay(dateKeyLocal(now))
+      timer = setTimeout(refresh, addDays(now, 1).getTime() - now.getTime() + 50)
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+  return day
+}
+
 export function StoreProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState)
+  const todayKey = useLocalDay()
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
   const [accountError, setAccountError] = useState('')
-  const [syncStatus, setSyncStatus] = useState({ state: 'idle' })
+  const [saveAttempt, setSaveAttempt] = useState({ state: 'idle' })
   const [syncRetryNonce, setSyncRetryNonce] = useState(0)
   const [historyStatus, setHistoryStatus] = useState({ key: null, error: '' })
   const stateRef = useRef(state)
@@ -830,7 +911,6 @@ export function StoreProvider({ children }) {
       historyRequests.current.clear()
       setHistoryStatus({ key: null, error: '' })
       setAccountError('')
-      setSyncStatus({ state: 'idle' })
       clearTimeout(syncRetryTimer.current)
       syncRetryAttempts.current = 0
       if (!id) {
@@ -911,7 +991,7 @@ export function StoreProvider({ children }) {
     const userId = stateRef.current.accountId
     if (!userId || !(month instanceof Date) || Number.isNaN(month.getTime())) return
     const key = monthCacheKey(userId, month)
-    if (loadedHistoryMonths.current.has(key)) return
+    if (loadedHistoryMonths.current.has(key)) return true
     if (historyRequests.current.has(key)) return historyRequests.current.get(key)
 
     const revision = epoch.current
@@ -924,10 +1004,12 @@ export function StoreProvider({ children }) {
         loadedHistoryMonths.current.add(key)
         dispatch({ type: 'MERGE_HISTORY', ...history })
         setHistoryStatus({ key: null, error: '' })
+        return true
       } catch {
         if (revision === epoch.current) {
           setHistoryStatus({ key: null, error: 'Saved days could not be loaded. Try this month again.' })
         }
+        return false
       } finally {
         historyRequests.current.delete(key)
       }
@@ -952,32 +1034,38 @@ export function StoreProvider({ children }) {
   }, [])
 
   const fingerprint = JSON.stringify({ records: trackerRecords(state), identity: state.identity })
+  // Use a fresh token even for A → B → A edits and account changes. Don't
+  // put a second copy of the health record into the public status object.
+  const version = useMemo(() => ({}), [fingerprint, state.accountId, authLoading, syncRetryNonce])
+  const syncStatus = currentSyncStatus(saveAttempt, version)
   useEffect(() => {
     if (!state.accountId || readyAccount.current !== state.accountId || authLoading || isSupportOnlyRoute()) return
     clearTimeout(syncRetryTimer.current)
     const snapshot = state
     const revision = epoch.current
+    let active = true
     const timer = setTimeout(() => {
       saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
-        if (revision !== epoch.current || readyAccount.current !== snapshot.accountId) return
-        setSyncStatus({ state: 'saving' })
+        if (!active || revision !== epoch.current || readyAccount.current !== snapshot.accountId) return
         try {
           const result = await pushToSupabase(snapshot.accountId, snapshot)
-          if (revision !== epoch.current) return
+          if (!active || revision !== epoch.current) return
           clearSignupDraft(localStorage)
           clearGuestTracker(localStorage)
           setAccountError('')
-          setSyncStatus({ state: 'synced' })
+          setSaveAttempt({ state: 'synced', version })
           syncRetryAttempts.current = 0
           void recordPilotMetric('save_succeeded')
           if (syncFailureEpisode.current) {
             syncFailureEpisode.current = false
             void recordPilotMetric('sync_recovered')
           }
-          const currentFingerprint = JSON.stringify({ records: trackerRecords(stateRef.current), identity: stateRef.current.identity })
-          if (currentFingerprint === fingerprint) dispatch({ type: 'SERVER_RESULT', result })
+          const current = stateRef.current
+          if (JSON.stringify({ records: trackerRecords(current), identity: current.identity }) === fingerprint) {
+            dispatch({ type: 'SERVER_RESULT', result })
+          }
         } catch (error) {
-          if (revision !== epoch.current) return
+          if (!active || revision !== epoch.current) return
           // A server response is not an offline failure, even if the browser's
           // connectivity hint is stale or inaccurate.
           const offline = error?.status == null && typeof navigator !== 'undefined' && navigator.onLine === false
@@ -990,7 +1078,7 @@ export function StoreProvider({ children }) {
               details: error?.details,
             })
           }
-          setSyncStatus({ state: offline ? 'offline' : permanent ? 'blocked' : 'error' })
+          setSaveAttempt({ state: offline ? 'offline' : permanent ? 'blocked' : 'error', version })
           if (!syncFailureEpisode.current) {
             syncFailureEpisode.current = true
             void recordPilotMetric('save_failed')
@@ -1006,39 +1094,56 @@ export function StoreProvider({ children }) {
         }
       })
     }, 700)
-    return () => clearTimeout(timer)
-  }, [fingerprint, state.accountId, authLoading, syncRetryNonce])
+    return () => { active = false; clearTimeout(timer) }
+  }, [version])
 
   useEffect(() => {
     if (state.accountId || authLoading || isSupportOnlyRoute()) return
     // Guest logs are small and device-local. Save each committed state immediately
     // so a quick refresh or tab close cannot outrun a debounce timer.
-    saveGuestTracker(localStorage, state)
-  }, [fingerprint, state.accountId, authLoading])
+    try {
+      const saved = saveGuestTracker(localStorage, state)
+      setSaveAttempt({ state: saved ? 'synced' : 'device-error', version })
+    } catch {
+      setSaveAttempt({ state: 'device-error', version })
+    }
+  }, [version])
 
   const periodForecast = useMemo(() => buildPeriodForecast({
     periodLogs: state.periodLogs,
-    additionalStartDates: (state.cycles || []).map((cycle) => cycle.start_date).filter(Boolean),
-    today: new Date(),
+    additionalStartDates: (state.cycles || []).map(cycle => cycle.start_date).filter(key => key && !state.periodLogs[key]),
+    today: new Date(`${todayKey}T12:00:00`),
     onBirthControl: state.profile.onBirthControl,
-  }), [state.periodLogs, state.cycles, state.profile.onBirthControl])
+    usualCycleLength: state.profile.usualCycleLength,
+    excludedForecastCycles: state.profile.excludedForecastCycles,
+  }), [state.periodLogs, state.cycles, state.profile.onBirthControl, state.profile.usualCycleLength,
+    state.profile.excludedForecastCycles, todayKey])
 
   const cycleModel = useMemo(() => {
-    const summarizedStart = state.cycles?.at(-1)?.start_date
-    const lastStart = latestPeriodStartFromLogs(state.periodLogs) || summarizedStart || state.answers.lastStart
+    const lastStart = periodForecast.lastStart || state.answers.lastStart
+    // The questionnaire may still describe an interval the user excluded.
+    const hasExclusions = periodForecast.excludedCount > 0
     return buildCycleModel({
       lastStart: lastStart && lastStart !== 'unknown' ? lastStart : null,
-      cycleLength: periodForecast.cycleLength || state.result?.cycleLength,
+      cycleLength: periodForecast.cycleLength || (hasExclusions ? null : state.result?.cycleLength),
       periodLength: periodForecast.periodLength,
       onBirthControl: state.profile.onBirthControl,
-      predictionsReady: state.result?.authoritative === true && state.result.patternsReady === true,
+      predictionsReady: state.result?.authoritative === true && state.result.patternsReady === true &&
+        (!hasExclusions || periodForecast.intervalCount >= ruleValue('cycle.predictionCyclesRequired')),
     })
   }, [state.periodLogs, state.cycles, state.answers.lastStart, state.result, state.profile.onBirthControl, periodForecast])
+
+  const cycleHistory = useMemo(() => recordedCycleHistory(state.periodLogs, state.cycles, todayKey),
+    [state.periodLogs, state.cycles, todayKey])
+  const position = useMemo(() => cyclePosition(cycleHistory.current, cycleModel, periodForecast, state.periodLogs, todayKey),
+    [cycleHistory, cycleModel, periodForecast, state.periodLogs, todayKey])
 
   const value = useMemo(() => ({
     state,
     dispatch,
     cycleModel,
+    cycleHistory,
+    cyclePosition: position,
     periodForecast,
     authLoading,
     accountError,
@@ -1047,7 +1152,7 @@ export function StoreProvider({ children }) {
     historyStatus,
     loadHistoryMonth,
     loadOlderHistory,
-  }), [state, cycleModel, periodForecast, authLoading, accountError, syncStatus, retryAccountSync, historyStatus, loadHistoryMonth, loadOlderHistory])
+  }), [state, cycleModel, cycleHistory, position, periodForecast, authLoading, accountError, syncStatus, retryAccountSync, historyStatus, loadHistoryMonth, loadOlderHistory])
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }
 

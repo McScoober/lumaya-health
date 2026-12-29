@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { LEARN_ARTICLE_BY_SLUG, LEARN_ARTICLES, resolveLearnArticleSlug } from './articles.js'
+import { LEARN_ARTICLE_BY_SLUG, LEARN_ARTICLES, resolveLearnArticleSlug, visibleLearnArticles } from './articles.js'
+import { QUICK_GUIDES } from './quickGuides.js'
 
 const BLOCK_TYPES = new Set(['p', 'h2', 'list', 'compare', 'callout', 'askDoctor', 'tracked'])
 const REQUIRED_LAUNCH_ARTICLES = [
@@ -32,6 +33,23 @@ test('every Learn article has valid structure, sources, and review metadata', ()
 test('all P2 launch articles are enabled', () => {
   for (const slug of REQUIRED_LAUNCH_ARTICLES) {
     assert.equal(LEARN_ARTICLE_BY_SLUG[slug]?.launch, true, `${slug} is not launch-ready in the content model`)
+  }
+})
+
+test('quick answers have distinct topics, brief answers, extra detail and a source for every question', () => {
+  assert.deepEqual(QUICK_GUIDES.map(guide => guide.id).sort(), ['body', 'periods', 'skin', 'tiredness'])
+  const available = visibleLearnArticles({ profile: { trackingModules: { food: false } } })
+  for (const guide of QUICK_GUIDES) {
+    assert.ok(available.some(article => article.slug === guide.article), guide.title)
+    assert.ok(guide.questions.length >= 3)
+    assert.equal(new Set(guide.questions.map(item => item.title)).size, guide.questions.length)
+    for (const item of guide.questions) {
+      assert.match(item.title, /\?$/)
+      assert.ok(item.answer.trim() && item.answer.length <= 160, item.title)
+      assert.ok(item.more.trim() && item.more !== item.answer, item.title)
+      assert.ok(item.source.label)
+      assert.equal(new URL(item.source.url).protocol, 'https:')
+    }
   }
 })
 
@@ -68,6 +86,11 @@ test('diagnostic and clinical condition labels stay inside Learn UI copy', () =>
   const srcRoot = path.resolve(process.cwd(), 'src')
   const excluded = [path.join('content', 'learn'), path.join('screens', 'Learn.jsx')]
   const restricted = /\b(PMOS|PCOS|endometriosis|PMDD|adenomyosis|von Willebrand|bleeding disorder|dysmenorrhea|amenorrhea|heavy menstrual bleeding)\b/i
+
+  for (const article of LEARN_ARTICLES.filter(item => item.supportLabel)) {
+    assert.equal(article.category, 'noticing')
+    assert.doesNotMatch(article.supportLabel, restricted, `use a symptom label for ${article.slug} in Support`)
+  }
 
   for (const file of sourceFiles(srcRoot)) {
     const relative = path.relative(srcRoot, file)

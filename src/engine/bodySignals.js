@@ -13,13 +13,22 @@ function clamp(value, min = 1, max = 5) {
   return Math.max(min, Math.min(max, value))
 }
 
-function hasSymptom(log, symptom) {
+export function hasSymptom(log, symptom) {
   return (log?.symptoms || []).some((item) => item.toLowerCase() === symptom.toLowerCase())
 }
 
-function hasSleepAnswer(log) {
+export function hasSleepAnswer(log) {
   return ['Under 6', '6-7', '8-9', '10+'].includes(log?.sleepHours) ||
     ['Rested', 'Somewhat rested', 'Not rested'].includes(log?.rested)
+}
+
+export function hasLowEnergy(log) {
+  return hasSymptom(log, 'Fatigue') ||
+    (typeof log.energy === 'number' && log.energy <= ruleValue('signals.lowEnergyMaximum'))
+}
+
+export function hasSleepTrouble(log) {
+  return log.rested === 'Not rested' || log.sleepHours === 'Under 6' || hasSymptom(log, 'Sleep trouble')
 }
 
 function logsForWindow(dailyLogs = {}, days = ruleValue('signals.windowDays'), today = new Date()) {
@@ -106,9 +115,7 @@ export function deriveBodySignals(dailyLogs = {}, profile = {}, options = {}) {
   const mood = signalBase('mood', 'Mood', options.moodColor || 'var(--signal-mood)', moodRows.length)
 
   if (energyRows.length > 0) {
-    const lowEnergyDayCount = energyRows.filter(({ log }) => hasSymptom(log, 'Fatigue') || (
-      typeof log.energy === 'number' && log.energy <= ruleValue('signals.lowEnergyMaximum')
-    )).length
+    const lowEnergyDayCount = energyRows.filter(({ log }) => hasLowEnergy(log)).length
     energy.trend = energyRows.map(({ log }) => {
       if (typeof log.energy === 'number') return clamp(log.energy)
       return hasSymptom(log, 'Fatigue') ? 2 : 3
@@ -147,12 +154,8 @@ export function deriveBodySignals(dailyLogs = {}, profile = {}, options = {}) {
   }
 
   if (sleepRows.length > 0) {
-    const sleepTroubleCount = sleepRows.filter(({ log }) => (
-      log.rested === 'Not rested' || log.sleepHours === 'Under 6' || hasSymptom(log, 'Sleep trouble')
-    )).length
-    sleep.trend = sleepRows.map(({ log }) => (
-      log.rested === 'Not rested' || log.sleepHours === 'Under 6' || hasSymptom(log, 'Sleep trouble') ? 2 : 4
-    ))
+    const sleepTroubleCount = sleepRows.filter(({ log }) => hasSleepTrouble(log)).length
+    sleep.trend = sleepRows.map(({ log }) => hasSleepTrouble(log) ? 2 : 4)
     sleep.val = sleepTroubleCount > 0 ? 'Less restful sleep' : 'Solid'
     sleep.desc = sleepTroubleCount > 0
       ? 'Less restful sleep showed up in recent check-ins.'
@@ -170,9 +173,9 @@ export function deriveBodySignals(dailyLogs = {}, profile = {}, options = {}) {
 
   if (moodRows.length > 0) {
     const moodChangeCount = moodRows.filter(({ log }) => hasSymptom(log, 'Mood changes')).length
-    const moodScores = moodRows.map(({ log }) => moodScore(log))
+    const moodScores = moodRows.map(({ log }) => moodScore(log)).filter((score) => score !== null)
     const avgMood = average(moodScores)
-    mood.trend = moodScores.map((score) => score ?? 3)
+    mood.trend = moodScores
     if (avgMood === null) {
       mood.val = 'Mood changes logged'
     } else if (avgMood >= ruleValue('signals.moodUpbeatMinimum')) {
@@ -195,7 +198,7 @@ export function deriveBodySignals(dailyLogs = {}, profile = {}, options = {}) {
     mood.desc = moodChangeCount > 0 && avgMood !== null
       ? `${moodDescription} Mood changes were also reported.`
       : moodDescription
-    const moodLogCount = moodScores.filter((score) => score !== null).length
+    const moodLogCount = moodScores.length
     mood.status = (moodLogCount >= ruleValue('signals.repeatedChangeDays') && avgMood < ruleValue('signals.moodSteadyMinimum')) || moodChangeCount >= ruleValue('signals.repeatedChangeDays') ? 'changed' : 'steady'
     mood.priority = mood.status === 'changed'
       ? Math.round((ruleValue('signals.moodSteadyMinimum') - (avgMood ?? ruleValue('signals.moodSteadyMinimum'))) * ruleValue('signals.moodPriorityPerScalePoint')) + moodChangeCount * ruleValue('signals.moodPriorityPerChangeDay')

@@ -1,0 +1,189 @@
+.screen.symptom-overview {
+  --edge-left: max(20px, var(--safe-left));
+  --edge-right: max(20px, var(--safe-right));
+  padding-bottom: max(30px, var(--safe-bottom));
+}
+.symptom-overview .symptom-overview__head { margin-bottom: 18px; }
+.symptom-overview__head > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font: 700 12px/1.3 var(--font-body);
+  color: #f5ccdd;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.symptom-overview__head button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: white;
+  margin-left: -13px;
+}
+.symptom-overview__head button:focus-visible { outline-color: white; }
+.symptom-overview .symptom-overview__head h1 {
+  margin: 6px 0 0;
+  font: 600 clamp(28px, 8.45vw, 38px)/1.14 var(--font-head);
+  letter-spacing: -.035em;
+}
+
+/* The same disclosure rows are used in Support and the appointment picker. */
+.symptom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 13px;
+}
+.symptom-controls h2 {
+  margin: 0;
+  font: 600 clamp(17px, 4.8vw, 21px)/1.15 var(--font-head);
+  letter-spacing: -.025em;
+}
+.symptom-controls > span { color: var(--text-secondary); font: 600 14px var(--font-body); }
+.symptom-controls .inline-dropdown { flex: none; }
+.symptom-controls .inline-dropdown__trigger {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  font: 700 14px/1.3 var(--font-body);
+  color: var(--accent-ink);
+  gap: 6px;
+}
+.symptom-controls .inline-dropdown__options { width: 185px; right: 0; left: auto; }
+.observation-list { display: grid; gap: 10px; }
+.observation-row {
+  --tint: #ece6f6;
+  --tone: #694c8c;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 3px 10px #35203405;
+}
+.observation-row[data-tone="peach"] { --tint: #fae8db; --tone: #934e32; }
+.observation-row[data-tone="rose"] { --tint: #f9e1ea; --tone: #97405b; }
+.observation-row[data-tone="sage"] { --tint: #e2eee4; --tone: #406748; }
+.observation-row:has([aria-expanded="true"]) {
+  border-color: #c8adbf;
+  box-shadow: var(--shadow-sm);
+}
+.observation-row h3 { margin: 0; }
+.observation-toggle {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 76px;
+  width: 100%;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 19px;
+  padding: 14px;
+  text-align: left;
+  font: 700 16px/1.28 var(--font-body);
+}
+.observation-toggle:active { background: var(--lavender-50); }
+.observation-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 43px;
+  height: 43px;
+  border-radius: 15px;
+  background: var(--tint);
+  color: var(--tone);
+}
+.observation-name { flex: 1; letter-spacing: -.01em; text-wrap: balance; }
+.observation-count {
+  color: var(--text-secondary);
+  font: 500 14px/1.25 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.observation-caret { color: var(--accent-ink); flex: none; }
+.observation-toggle[aria-expanded="true"] .observation-caret { transform: rotate(180deg); }
+.observation-detail {
+  margin: 0 15px;
+  border-top: 1px solid var(--line);
+  padding-bottom: 15px;
+}
+.observation-dates, .observation-dates button, .symptom-day, .observation-guide {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font: 700 14px/1.3 var(--font-body);
+  color: var(--accent-ink);
+}
+.observation-dates { color: var(--text-secondary); justify-content: space-between; }
+.observation-dates button { padding: 0; background: none; border: none; gap: 2px; }
+.observation-entries { display: flex; gap: 8px; }
+.symptom-day {
+  flex: 1;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--lavender-50);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  text-decoration: none;
+}
+.symptom-day svg, .observation-guide svg { flex-shrink: 0; }
+.observation-note { margin-top: 13px; }
+.observation-guide {
+  justify-content: center;
+  margin: 7px 0 -7px;
+  text-decoration: none;
+  text-align: center;
+}
+.observation-empty { padding: 24px 14px; border-radius: 18px; background: var(--sage-100); margin: 0; text-align: center; }
+.symptom-add { margin-top: 16px; text-decoration: none; }
+.symptom-links { margin: 20px 0 0; }
+.symptom-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  background: none;
+  border: none;
+  padding: 13px 4px;
+  min-height: 56px;
+  text-align: left;
+  text-decoration: none;
+  color: var(--ink);
+  font: 600 16px/1.35 var(--font-body);
+}
+.symptom-link + .symptom-link { border-top: 1px solid var(--line); }
+.symptom-link svg { flex-shrink: 0; color: var(--accent-ink); }
+.symptom-link svg:last-child { margin-left: auto; }
+@media (hover: hover) {
+  .observation-row:has(.observation-toggle:hover) { border-color: #bc9fb3; }
+  .symptom-day:hover { background: var(--lavender-100); }
+  .symptom-link:hover, .observation-guide:hover { color: var(--plum-700); text-decoration: underline; }
+}
+@media (min-width: 768px) {
+  .screen.symptom-overview {
+    --edge-left: max(var(--safe-left), 50vw - 240px);
+    --edge-right: max(var(--safe-right), 50vw - 240px);
+  }
+}
+@media (max-width: 365px) {
+  .screen.symptom-overview { --edge-left: max(14px, var(--safe-left)); --edge-right: max(14px, var(--safe-right)); }
+  .symptom-controls .inline-dropdown__trigger { font-size: 13px; padding-inline: 9px; gap: 3px; }
+  .observation-toggle { gap: 8px; font-size: 15px; padding: 12px; }
+  .observation-icon { width: 36px; height: 36px; border-radius: 12px; }
+  .observation-count, .observation-dates, .observation-dates button, .symptom-day { font-size: 13px; }
+  .observation-detail { margin-inline: 12px; }
+}
+@media (max-height: 710px) {
+  .symptom-overview .symptom-overview__head { padding-block: 6px 20px; margin-bottom: 10px; }
+  .symptom-controls { margin-bottom: 8px; }
+  .observation-toggle { min-height: 62px; padding-block: 10px; }
+  .symptom-links { margin-top: 10px; }
+  .symptom-link { min-height: 50px; }
+}

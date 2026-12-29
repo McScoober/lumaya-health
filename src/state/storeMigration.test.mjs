@@ -8,6 +8,17 @@ import {
   synchronizedPreferences,
 } from './storeMigration.js'
 
+test('non-medicine relief does not become a medication answer when a log is reloaded', () => {
+  const date = '2026-09-11'
+  for (const medicineTaken of [undefined, false, true]) {
+    const old = { reliefAttempted: ['Heat'], reliefReceived: 'Helped', medicineTaken }
+    const log = migrateStoreV3({ dailyLogs: { [date]: old } }).dailyLogs[date]
+    assert.equal(log.medicineTaken, medicineTaken)
+    assert.equal(log.medicineRelief, undefined)
+    assert.equal(log.reliefReceived, 'Helped')
+  }
+})
+
 for (const fixture of STORE_V2_FIXTURES) {
   test(`store-v3 migration preserves ${fixture.name}`, () => {
     const migrated = migrateStoreV3(fixture.state, { routePreferences: fixture.routePreferences })

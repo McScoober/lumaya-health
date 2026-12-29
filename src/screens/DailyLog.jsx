@@ -1,49 +1,39 @@
-// Daily Micro-Logger — single screen, < 10 seconds to complete.
-// Maisie rebuild: collapses the former 6-screen (/log/0–5) flow into one panel.
-//
-// Layout (top to bottom):
-//   1. Core period/flow and pain observations
-//   2. Shared collapsible symptom clusters
-//   3. "Log it" button
-//
-// After logging:
-//   - A short, practical suggestion appears based on the just-saved log
-//   - If pain ≥ 8 → RedFlagCard instead of/in addition to tip
-import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+// Daily check-in. Keep all draft values here so switching topics never loses an answer.
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useStore } from '../state/store.jsx'
+import { medicineFromLog } from '../state/storeMigration.js'
+import { saveLabel } from '../lib/saveStatus.js'
 import { dateKeyLocal } from '../engine/cyclePredictor.js'
 import {
   shouldShowBleedingDetails,
   shouldShowPainRelief,
-  symptomIsEnabled,
+  dailySymptomOptions,
+  FLOW_OPTIONS,
   trackingModulesFromProfile,
   foodSensitiveModeIsActive,
 } from '../lib/trackingPreferences.js'
-import { dailyLogConfirmation } from '../lib/dailyLogConfirmation.js'
+import MoodPicker from '../components/MoodPicker.jsx'
+import { ENERGY_OPTIONS, moodFields, moodFromLog } from '../lib/dailyMood.js'
+import { dailyLogConfirmation, hasDailyAnswers } from '../lib/dailyLogConfirmation.js'
 import { groupSymptomOptions, SYMPTOM_CLUSTERS } from '../content/symptomClusters.js'
 import { getTipCopy } from '../content/tipRegistry.js'
 import { TopBar, Chip } from '../components/ui.jsx'
 import InlineDropdown from '../components/InlineDropdown.jsx'
 import MaisieLogo from '../components/MaisieLogo.jsx'
+import Masthead from '../components/Masthead.jsx'
 import RedFlagCard from '../components/RedFlagCard.jsx'
 import MoodSafetyCard from '../components/MoodSafetyCard.jsx'
 import { MOOD_ITEM_DEFINITIONS, MOOD_SEVERITY_OPTIONS } from '../engine/moodPms.js'
 import { recordPilotMetric } from '../lib/pilotMetrics.js'
 import { evaluateSafetyRules, ruleValue } from '../engine/rules/index.js'
 import {
-  SmileyWink, Smiley, SmileyMeh, SmileySad, SmileyBlank,
+  Smiley,
   BookOpen, PersonSimpleRun, CalendarBlank, Bed, CheckCircle, CaretDown,
   BowlFood, DotsThreeCircle, Drop, Heartbeat, Sparkle, WarningCircle,
 } from '@phosphor-icons/react'
 
 // ── Data ──────────────────────────────────────────────────────────────────
-const SYMPTOMS = [
-  'Cramps', 'Headache', 'Bloating', 'Fatigue',
-  'Back pain', 'Breast tenderness', 'Mood changes', 'Skin breakout',
-  'Nausea', 'Dizziness', 'Discharge changes', 'Sleep trouble',
-]
-
 const PAIN_TIMING_OPTIONS = [
   'Before bleeding', 'While bleeding', 'After bleeding', 'Between periods',
   'Not sure', 'Prefer not to say',
@@ -61,11 +51,6 @@ const MEDICINE_RELIEF_OPTIONS = [
 const BLEEDING_DURATION_OPTIONS = [
   'Started today', '2-3 days', '4-7 days', 'More than 7 days',
   'Not sure', 'Prefer not to say',
-]
-
-const ENERGY_OPTIONS = [
-  { value: 1, label: 'Very low' }, { value: 2, label: 'Low' }, { value: 3, label: 'Okay' },
-  { value: 4, label: 'Good' }, { value: 5, label: 'High' },
 ]
 
 const SLEEP_HOURS_OPTIONS = ['Under 6', '6-7', '8-9', '10+', 'Not sure', 'Prefer not to say']
@@ -95,12 +80,6 @@ function painTone(value) {
   return 'var(--pain-extreme)'
 }
 
-const FLOW_OPTIONS = [
-  { value: 'light', label: 'Light' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'heavy', label: 'Heavy' },
-]
-
 const CLUSTER_ICONS = {
   'period-bleeding': Drop,
   'pain-cramps': Heartbeat,
@@ -111,26 +90,7 @@ const CLUSTER_ICONS = {
   'food-fuel': BowlFood,
 }
 
-const OPEN_CLUSTERS_KEY = 'maisie.dailyLog.openClusters'
-
-function readOpenClusters() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(OPEN_CLUSTERS_KEY) || '[]')
-    return new Set(Array.isArray(saved) ? saved : [])
-  } catch {
-    return new Set()
-  }
-}
-
 const EXCLUSIVE_CRAVING_OPTIONS = new Set(['None', 'Not sure', 'Prefer not to say'])
-
-const VIBE_OPTIONS = [
-  { key: 'great', label: 'Great',  value: 5, Icon: SmileyWink,  color: '#4E7554' },
-  { key: 'good',  label: 'Good',   value: 4, Icon: Smiley,      color: '#713666' },
-  { key: 'okay',  label: 'Okay',   value: 3, Icon: SmileyMeh,   color: '#713666' },
-  { key: 'rough', label: 'Rough',  value: 2, Icon: SmileySad,   color: '#EB587B' },
-  { key: 'awful', label: 'Awful',  value: 1, Icon: SmileyBlank, color: '#713666' },
-]
 
 const IMPACTS = [
   { id: 'school',   label: 'School',   Icon: BookOpen,          color: '#7B9FD4' },
@@ -139,39 +99,6 @@ const IMPACTS = [
   { id: 'sleep',    label: 'Sleep',    Icon: Bed,               color: '#713666' },
   { id: 'fine',     label: 'All good', Icon: CheckCircle,       color: '#4E7554' },
 ]
-
-function vibeFromLog(log = {}) {
-  return VIBE_OPTIONS.find((option) =>
-    option.key === log.vibeLabel ||
-    option.value === log.vibe ||
-    option.label === log.mood
-  ) || null
-}
-
-function hasDailyAnswers(log = {}) {
-  return log.checkinCompleted === true ||
-    log.mood !== undefined ||
-    log.vibe !== undefined ||
-    log.symptoms !== undefined ||
-    log.pain !== undefined ||
-    log.impact !== undefined ||
-    log.painTiming !== undefined ||
-    log.reliefAttempted !== undefined ||
-    log.reliefReceived !== undefined ||
-    log.bleedingExperience !== undefined ||
-    log.bleedingDuration !== undefined ||
-    log.energy !== undefined ||
-    log.sleepHours !== undefined ||
-    log.rested !== undefined ||
-    log.movement !== undefined ||
-    log.fuel !== undefined ||
-    log.bleeding !== undefined ||
-    log.medicineTaken !== undefined ||
-    log.medicineRelief !== undefined ||
-    log.moodItems !== undefined ||
-    log.functionalImpact !== undefined ||
-    log.safetyConcern !== undefined
-}
 
 // ── Practical post-log guidance ───────────────────────────────────────────
 function getDailyTip({ symptoms, pain, impacts, vibe, foodEnabled }) {
@@ -219,7 +146,8 @@ function getDailyTip({ symptoms, pain, impacts, vibe, foodEnabled }) {
 export default function DailyLog() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { state, dispatch } = useStore()
+  const location = useLocation()
+  const { state, dispatch, syncStatus } = useStore()
 
   const todayKey = dateKeyLocal()
   const requestedDateKey = searchParams.get('date') || ''
@@ -230,18 +158,26 @@ export default function DailyLog() {
   const existingPeriodLog = state.periodLogs[dateKey] || {}
   const trackingModules = trackingModulesFromProfile(state.profile)
   const foodSensitive = foodSensitiveModeIsActive(state.profile, state.dailyLogs)
-  const visibleSymptoms = SYMPTOMS.filter((symptom) => symptomIsEnabled(symptom, trackingModules))
+  const visibleSymptoms = dailySymptomOptions(trackingModules)
   const groupedSymptoms = groupSymptomOptions(visibleSymptoms)
   const isEditing = hasDailyAnswers(existingLog) || existingPeriodLog.periodPromptAnswered === true
   const isToday = dateKey === todayKey
   const returnTo = searchParams.get('from') === 'patterns' ? '/patterns' : '/home'
+  function returnFromLog() {
+    if (location.state?.fromSymptoms || (returnTo === '/patterns' && location.state?.fromCalendar)) navigate(-1)
+    else navigate(returnTo, { state: returnTo === '/patterns' ? { calendarDay: dateKey } : null })
+  }
   const displayDate = new Date(`${dateKey}T12:00:00`).toLocaleDateString(undefined, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
   })
 
-  const [vibe,    setVibe]    = useState(() => vibeFromLog(existingLog))
+  const { draft, setDraft } = useOutletContext()
+  const pending = draft?.dateKey === dateKey ? draft : null
+  const savedMood = moodFromLog(existingLog)
+  const [vibe, setVibe] = useState(pending ? pending.mood : savedMood)
+  const moodChanged = vibe?.key !== savedMood?.key
   const [periodToday, setPeriodToday] = useState(() => {
     if (existingPeriodLog.period === true || existingPeriodLog.status === 'confirmed') return true
     if (existingPeriodLog.status === 'not_period') return false
@@ -251,15 +187,14 @@ export default function DailyLog() {
   const [pain,    setPain]    = useState(() => typeof existingLog.pain === 'number' ? existingLog.pain : null)
   const existingSpotting = (existingLog.symptoms || []).includes('Spotting')
   const [spotting, setSpotting] = useState(() => existingSpotting ? true : null)
-  const [symptoms, setSymptoms] = useState(() => (existingLog.symptoms || []).filter((symptom) => symptom !== 'Spotting'))
+  const [symptoms, setSymptoms] = useState(() =>
+    (pending?.symptoms ?? existingLog.symptoms ?? []).filter((symptom) => symptom !== 'Spotting')
+  )
   const [impacts,  setImpacts]  = useState(() => [...(existingLog.impact || [])])
   const [painTiming, setPainTiming] = useState(() => existingLog.painTiming || '')
-  const [medicineTaken, setMedicineTaken] = useState(() => existingLog.medicineTaken ?? (
-    existingLog.reliefAttempted?.includes('Pain medicine') ? true : null
-  ))
-  const [medicineRelief, setMedicineRelief] = useState(() => existingLog.medicineRelief || ({
-    Helped: 'full', 'Helped a little': 'partial', 'Did not help': 'none',
-  }[existingLog.reliefReceived] || ''))
+  const savedMedicine = medicineFromLog(existingLog)
+  const [medicineTaken, setMedicineTaken] = useState(savedMedicine.medicineTaken)
+  const [medicineRelief, setMedicineRelief] = useState(savedMedicine.medicineRelief)
   const [bleedingDuration, setBleedingDuration] = useState(() => existingLog.bleedingDuration || '')
   const [energy, setEnergy] = useState(() => existingLog.energy ?? null)
   const [sleepHours, setSleepHours] = useState(() => existingLog.sleepHours || '')
@@ -279,24 +214,14 @@ export default function DailyLog() {
       ...(existingLog.bleeding?.productFullness || {}),
     },
   }))
-  const [openClusters, setOpenClusters] = useState(readOpenClusters)
-  const [done,    setDone]    = useState(false)    // post-log confirmation state
+  const [openCluster, setOpenCluster] = useState(null)
+  const [confirmation, setConfirmation] = useState('')
   const painReliefActive = shouldShowPainRelief(trackingModules, pain)
   const bleedingDetailActive = shouldShowBleedingDetails(trackingModules, {
     period: periodToday === true,
     spotting: periodToday !== true && spotting === true,
   })
   const showIronFoodQuestion = periodToday === true || Object.values(state.periodLogs).some((log) => log?.flow === 'heavy')
-
-  function toggleCluster(clusterId) {
-    setOpenClusters((current) => {
-      const next = new Set(current)
-      if (next.has(clusterId)) next.delete(clusterId)
-      else next.add(clusterId)
-      localStorage.setItem(OPEN_CLUSTERS_KEY, JSON.stringify([...next]))
-      return next
-    })
-  }
 
   function toggleSymptom(s) {
     setSymptoms((prev) =>
@@ -332,7 +257,7 @@ export default function DailyLog() {
     const showsPainDetails = cluster.id === 'pain-cramps' && painReliefActive
     const showsBleedingDetails = cluster.id === 'period-bleeding' && bleedingDetailActive
     const moduleVisible = {
-      'period-bleeding': trackingModules.bleedingDetail && periodToday !== null,
+      'period-bleeding': true,
       'pain-cramps': true,
       'mood-energy': true,
       sleep: trackingModules.sleep,
@@ -340,45 +265,54 @@ export default function DailyLog() {
       'tummy-other': trackingModules.symptoms,
       'food-fuel': trackingModules.food && !foodSensitive,
     }[cluster.id]
-    const visible = moduleVisible && (symptomOptions.length > 0 || showsPainDetails || showsBleedingDetails ||
-      ['period-bleeding', 'pain-cramps', 'mood-energy', 'sleep', 'food-fuel'].includes(cluster.id))
-    const selectedSymptoms = symptomOptions.filter((symptom) => symptoms.includes(symptom)).length
+    const selectedSymptoms = symptomOptions.filter((symptom) => symptoms.includes(symptom))
     const detailCount = cluster.id === 'pain-cramps'
       ? Number(pain !== null) + Number(impacts.length > 0) + Number(Boolean(painTiming)) + Number(medicineTaken !== null) + Number(Boolean(medicineRelief))
       : cluster.id === 'period-bleeding'
-        ? Number(periodToday === false && spotting !== null) + Number(Boolean(bleedingDuration)) +
+        ? Number(periodToday !== null) + Number(periodToday === false && spotting !== null) + Number(Boolean(bleedingDuration)) +
           Number(Boolean(bleeding.clots)) + Number(bleeding.flooding !== null) + Number(Object.values(bleeding.productFullness).some(Boolean))
         : cluster.id === 'mood-energy'
-          ? Number(vibe !== null) + Number(energy !== null) + Number(Boolean(movement)) +
+          ? Number(energy !== null) + Number(Boolean(movement)) +
             Object.keys(moodItems).length + Number(Boolean(functionalImpact)) + Number(safetyConcern)
           : cluster.id === 'sleep'
             ? Number(Boolean(sleepHours)) + Number(Boolean(rested))
             : cluster.id === 'food-fuel'
               ? Number(Boolean(fuel.meals)) + Number(Boolean(fuel.appetite)) + Number(fuel.cravings.length > 0) + Number(fuel.ironFood !== null) + Number(Boolean(fuel.water))
               : 0
-    const description = cluster.id === 'period-bleeding'
-      ? periodToday === true
-        ? 'Flow, protection, clots, soaking, and duration.'
-        : periodToday === false
-          ? 'Spotting or unexpected bleeding.'
-          : 'Flow, spotting, and bleeding details.'
-      : cluster.description
-    return { ...cluster, description, symptomOptions, showsPainDetails, showsBleedingDetails, visible, count: selectedSymptoms + detailCount }
+    const label = {
+      'period-bleeding': trackingModules.bleedingDetail ? 'Period & bleeding' : 'Period',
+      'pain-cramps': 'Pain & cramps',
+      'mood-energy': trackingModules.moodPms ? 'Energy & mood details' : trackingModules.movement ? 'Energy & movement' : 'Energy',
+      'skin-hair-body': 'Skin & body',
+      'tummy-other': 'Other symptoms',
+      'food-fuel': 'Food & water',
+    }[cluster.id] || cluster.label
+    const preview = {
+      'period-bleeding': periodToday === true ? FLOW_OPTIONS.find(item => item.value === flow)?.label || 'Yes'
+        : periodToday === false ? (spotting ? 'Spotting' : 'No') : null,
+      'pain-cramps': pain === null ? null : `${pain}/10`,
+      'mood-energy': ENERGY_OPTIONS.find(item => item.value === energy)?.label,
+      sleep: sleepHours ? (/\d/.test(sleepHours) ? sleepHours + ' h' : sleepHours) : rested,
+    }[cluster.id]
+    const count = selectedSymptoms.length + detailCount
+    const selection = count === 1 && selectedSymptoms.length ? selectedSymptoms[0] : count ? `${count} selected` : ''
+    return { ...cluster, label, symptomOptions, showsPainDetails, showsBleedingDetails, visible: moduleVisible,
+      preview: preview || selection }
   }).filter((cluster) => cluster.visible)
 
   function handleLogIt() {
-    const clearOptionalFields = []
+    const editedAt = isEditing || !isToday ? new Date().toISOString() : undefined
+    const clearOptionalFields = moodChanged ? ['mood'] : []
     if (painReliefActive) clearOptionalFields.push('painTiming', 'medicineTaken', 'medicineRelief')
-    if (bleedingDetailActive || (
-      trackingModules.bleedingDetail && periodToday === false && spotting === false &&
-      Boolean(existingLog.bleeding || existingLog.bleedingExperience || existingLog.bleedingDuration)
-    )) clearOptionalFields.push('bleeding', 'bleedingDuration')
+    if (bleedingDetailActive) clearOptionalFields.push('bleeding', 'bleedingDuration')
+    if (trackingModules.bleedingDetail && periodToday === false && spotting === false) {
+      clearOptionalFields.push('bleeding', 'bleedingDuration', 'bleedingExperience')
+    }
     clearOptionalFields.push('energy')
     if (trackingModules.sleep) clearOptionalFields.push('sleepHours', 'rested')
     if (trackingModules.movement) clearOptionalFields.push('movement')
     if (trackingModules.food && !foodSensitive) clearOptionalFields.push('fuel')
     if (trackingModules.moodPms) clearOptionalFields.push('moodItems', 'functionalImpact', 'safetyConcern')
-    const editedAt = isEditing || !isToday ? new Date().toISOString() : undefined
     const symptomsToSave = [...symptoms]
     if (trackingModules.bleedingDetail) {
       if (periodToday !== true && spotting === true) symptomsToSave.push('Spotting')
@@ -386,11 +320,8 @@ export default function DailyLog() {
       symptomsToSave.push('Spotting')
     }
     dispatch({
-      type: 'LOG_DAILY',
-      dateKey,
-      mood: vibe?.label,
-      vibe: vibe?.value,
-      vibeLabel: vibe?.key,
+      type: 'LOG_DAILY', dateKey, editedAt,
+      ...(moodChanged ? moodFields(vibe) : {}),
       symptoms: symptomsToSave,
       pain: pain ?? undefined,
       clearPain: isEditing && pain === null,
@@ -402,10 +333,8 @@ export default function DailyLog() {
       ...(trackingModules.moodPms ? { moodItems, functionalImpact, safetyConcern } : {}),
       ...(painReliefActive ? { painTiming, medicineTaken, medicineRelief } : {}),
       ...(bleedingDetailActive ? { bleeding, bleedingDuration } : {}),
-      editedAt,
       clearOptionalFields,
     })
-    if (!isEditing && isToday) void recordPilotMetric('checkin_completed')
     if (periodToday !== null) {
       dispatch({
         type: 'UPDATE_PERIOD_STATUS',
@@ -417,7 +346,9 @@ export default function DailyLog() {
         editedAt,
       })
     }
-    setDone(true)
+    if (!isEditing && isToday) void recordPilotMetric('checkin_completed')
+    setDraft(null)
+    setConfirmation(isEditing ? 'Changes saved' : 'Check-in saved')
   }
 
   const dailyTip      = getDailyTip({ symptoms, pain: pain ?? 0, impacts, vibe, foodEnabled: trackingModules.food && !foodSensitive })
@@ -453,14 +384,14 @@ export default function DailyLog() {
       : 'pain'
 
   // ── Post-log confirmation + instant tip ──────────────────────────────
-  if (done) {
+  if (confirmation) {
     return (
       <div className="screen">
-        <TopBar onBack={() => navigate(returnTo)} />
+        <TopBar onBack={returnFromLog} />
         <div style={{ marginTop: 28, textAlign: 'center' }}>
           <MaisieLogo size={60} />
-          <h2 style={{ margin: '14px 0 4px', fontSize: 22 }}>
-            {isEditing ? 'Changes saved' : 'Logged'}
+          <h2 aria-live="polite" style={{ margin: '14px 0 4px', fontSize: 22 }}>
+            {saveLabel(syncStatus, confirmation)}
           </h2>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>
             {dailyLogConfirmation({ vibeLabel: vibe?.label, symptoms, pain })}
@@ -472,10 +403,10 @@ export default function DailyLog() {
           <RedFlagCard
             concern={physicalConcern}
             promptCare={safety.physical.triggered}
-            onDismiss={() => navigate(returnTo)}
+            onDismiss={returnFromLog}
           />
         )}
-        {!moodSafety.active && !showPhysicalCheckIn && (
+        {!moodSafety.active && !showPhysicalCheckIn && syncStatus.state === 'synced' && (
           /* Instant tip payoff */
           <div
             style={{
@@ -519,9 +450,9 @@ export default function DailyLog() {
               fontWeight: 700,
               cursor: 'pointer',
             }}
-            onClick={() => navigate(returnTo)}
+            onClick={returnFromLog}
           >
-            {returnTo === '/patterns' ? 'Back to patterns' : 'Back to home'}
+            {location.state?.fromSymptoms ? 'Back to my symptoms' : returnTo === '/patterns' ? 'Back to My Body' : 'Back to home'}
           </button>
         </div>
       </div>
@@ -544,108 +475,71 @@ export default function DailyLog() {
     (bleedingDetailActive && Boolean(bleedingDuration || bleeding.clots || bleeding.flooding !== null || Object.values(bleeding.productFullness).some(Boolean)))
 
   return (
-    <div className="screen screen--pad-bottom" id="daily-log-screen">
-      <TopBar onBack={() => navigate(returnTo)} />
+    <div className="screen screen--pad-bottom screen--branded" id="daily-log-screen">
+      <Masthead
+        onBack={returnFromLog}
+        eyebrow={isEditing ? 'Edit daily log' : 'Daily check-in'}
+        title={isToday ? 'Today' : displayDate}
+        overlap
+      />
 
-      <div style={{ marginTop: 12 }}>
-        <p className="eyebrow" style={{ marginBottom: 4 }}>{isEditing ? 'Edit daily log' : 'Daily check-in'}</p>
-        <h1 style={{ fontSize: 24, marginBottom: 0 }}>{isToday ? 'Today' : displayDate}</h1>
-      </div>
+      <section className="daily-opening" aria-labelledby="daily-mood-title">
+        <h2 id="daily-mood-title">{isToday ? 'How’s today feeling?' : 'How did you feel?'}</h2>
+        <MoodPicker compact labelledBy="daily-mood-title" mood={vibe} onChange={setVibe} />
+      </section>
 
-      {/* ── 1. Period and flow ─────────────────────────────────────── */}
-      <div style={{ marginTop: 20 }}>
-        <p style={{ margin: '0 0 10px', fontWeight: 700, fontSize: 15 }}>
-          {isToday ? 'Are you on your period today?' : 'Were you on your period that day?'}
-        </p>
-        <div className="chips" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-          <Chip selected={periodToday === true} onClick={() => choosePeriod(true)}>Yes</Chip>
-          <Chip selected={periodToday === false} onClick={() => choosePeriod(false)}>No</Chip>
-        </div>
-        {periodToday === true && (
-          <div style={{ marginTop: 14 }}>
-            <p style={{ margin: '0 0 9px', fontSize: 13.5, fontWeight: 700 }}>How was the flow? <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></p>
-            <div className="chips" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-              {FLOW_OPTIONS.map((option) => (
-                <Chip key={option.value} selected={flow === option.value} onClick={() => setFlow((current) => current === option.value ? '' : option.value)}>{option.label}</Chip>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      <section className="daily-topics" aria-labelledby="daily-topics-title">
+        <h2 id="daily-topics-title">What would you like to update?</h2>
+        <div className="daily-topic-list" onFocus={event => {
+          // InlineDropdown focuses its first option without scrolling the screen.
+          const menu = event.target.closest('[role="listbox"]')
+          if (menu && !menu.contains(event.relatedTarget)) menu.scrollIntoView({ block: 'nearest' })
+        }}>
+          {clusterCards.map((cluster) => (
+            <SymptomClusterCard
+              key={cluster.id}
+              cluster={cluster}
+              open={openCluster === cluster.id}
+              onToggle={() => setOpenCluster(current => current === cluster.id ? null : cluster.id)}
+            >
+              {cluster.id === 'period-bleeding' && <>
+                <p style={{ margin: '0 0 10px', fontWeight: 700, fontSize: 15 }}>
+                  {isToday ? 'Are you on your period today?' : 'Were you on your period that day?'}
+                </p>
+                <div className="chips" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+                  <Chip selected={periodToday === true} onClick={() => choosePeriod(true)}>Yes</Chip>
+                  <Chip selected={periodToday === false} onClick={() => choosePeriod(false)}>No</Chip>
+                </div>
+                {periodToday === true && (
+                  <div style={{ marginTop: 14 }}>
+                    <p style={{ margin: '0 0 9px', fontSize: 13.5, fontWeight: 700 }}>How was the flow? <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></p>
+                    <div className="chips" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                      {FLOW_OPTIONS.map((option) => (
+                        <Chip key={option.value} selected={flow === option.value} onClick={() => setFlow((current) => current === option.value ? '' : option.value)}>{option.label}</Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>}
 
-      {/* ── 2. Pain dot-scale ──────────────────────────────────────── */}
-      <fieldset className="pain-scale">
-        <legend className="pain-scale__title">
-          {isToday ? 'Pain level today' : 'Pain level that day'}{' '}
-          <span className="pain-scale__hint">
-            (tap to set)
-          </span>
-        </legend>
-        <div className="pain-scale__points">
-          {Array.from({ length: 11 }, (_, i) => {
-            const val = i
-            const isSelected = pain === val
-            const isUnder    = pain !== null && val <= pain
-            const dotColor = painTone(val)
-            return (
-              <button
-                key={val}
-                id={`pain-dot-${val}`}
-                type="button"
-                aria-label={val === 0 ? 'Pain 0, no pain' : `Pain ${val}`}
-                aria-pressed={isSelected}
-                onClick={() => setPain(isSelected ? null : val)}
-                className={`pain-scale__point${isUnder ? ' is-filled' : ''}${isSelected ? ' is-selected' : ''}`}
-                style={{ '--pain-point-color': dotColor }}
-              >
-                <span className="pain-scale__number" aria-hidden="true">{val}</span>
-              </button>
-            )
-          })}
-        </div>
-        <div className="pain-scale__anchors">
-          <span>0 · none</span>
-          <span>10 · worst</span>
-        </div>
-        {pain !== null && (
-          <p
-            style={{ color: painTone(pain) }}
-            className="pain-scale__status"
-            role="status"
-          >
-            {pain === 0 ? 'No pain' : pain <= ruleValue('pain.mildMaximum') ? 'Mild' : pain <= ruleValue('pain.moderateMaximum') ? 'Moderate' : pain <= ruleValue('pain.severeMaximum') ? 'Severe' : 'Extreme'} · {pain}/10
-          </p>
-        )}
-      </fieldset>
+              {cluster.id === 'pain-cramps' && (
+                <PainScale pain={pain} setPain={setPain} />
+              )}
 
-      {/* ── 3. Symptom clusters ────────────────────────────────────── */}
-      {clusterCards.length > 0 && (
-        <div style={{ marginTop: 24 }}>
-          <p style={{ margin: '0 0 4px', fontWeight: 700, fontSize: 15 }}>Anything else?</p>
-          <p className="muted" style={{ margin: '0 0 12px', fontSize: 13 }}>
-            Open an area to add what you noticed.
-          </p>
-          <div style={{ display: 'grid', gap: 9 }}>
-            {clusterCards.map((cluster) => (
-              <SymptomClusterCard
-                key={cluster.id}
-                cluster={cluster}
-                open={openClusters.has(cluster.id)}
-                onToggle={() => toggleCluster(cluster.id)}
-              >
-                {cluster.id === 'mood-energy' && (
-                  <>
-                    <VibeSelector vibe={vibe} onChange={setVibe} isToday={isToday} />
-                    <ValueChoice
-                      label="How was your energy?"
-                      options={ENERGY_OPTIONS}
-                      value={energy}
-                      onChange={(value) => setEnergy(value === energy ? null : value)}
-                    />
-                    {trackingModules.movement && (
-                      <OptionalChoice label="How much did you move?" options={MOVEMENT_OPTIONS} value={movement} onChange={(value) => setMovement(value === movement ? '' : value)} />
-                    )}
-                    {trackingModules.moodPms && (
+              {cluster.id === 'mood-energy' && (
+                <>
+                  <ValueChoice
+                    label="How was your energy?"
+                    options={ENERGY_OPTIONS}
+                    value={energy}
+                    onChange={(value) => setEnergy(value === energy ? null : value)}
+                  />
+                  {trackingModules.movement && (
+                    <OptionalChoice label="How much did you move?" options={MOVEMENT_OPTIONS} value={movement} onChange={(value) => setMovement(value === movement ? '' : value)} />
+                  )}
+                  {trackingModules.moodPms && (
+                    <details className="daily-details">
+                      <summary>More about your mood <CaretDown aria-hidden="true" /></summary>
                       <MoodPmsQuestions
                         values={moodItems}
                         onChange={setMoodItems}
@@ -654,85 +548,88 @@ export default function DailyLog() {
                         safetyConcern={safetyConcern}
                         onSafetyChange={setSafetyConcern}
                       />
-                    )}
-                  </>
-                )}
-
-                {cluster.id === 'sleep' && <>
-                  <OptionalChoice label="About how long did you sleep?" options={SLEEP_HOURS_OPTIONS} value={sleepHours} onChange={(value) => setSleepHours(value === sleepHours ? '' : value)} />
-                  <OptionalChoice label="How rested did you feel?" options={RESTED_OPTIONS} value={rested} onChange={(value) => setRested(value === rested ? '' : value)} />
-                </>}
-
-                {cluster.id === 'period-bleeding' && periodToday === false && (
-                  <ValueChoice
-                    label="Did you notice spotting or unexpected bleeding?"
-                    options={[{ value: true, label: 'Yes' }, { value: false, label: 'No' }]}
-                    value={spotting}
-                    onChange={(value) => setSpotting(value === spotting ? null : value)}
-                  />
-                )}
-
-                {cluster.symptomOptions.length > 0 && (
-                  <div className={cluster.id === 'mood-energy' || cluster.id === 'sleep' ? 'symptom-cluster__symptoms symptom-cluster__symptoms--separated' : 'symptom-cluster__symptoms'}>
-                    {cluster.symptomOptions.length > 4
-                      ? <InlineDropdown
-                          multiple
-                          value={symptoms.filter((symptom) => cluster.symptomOptions.includes(symptom))}
-                          options={cluster.symptomOptions.map((symptom) => ({ value: symptom, label: symptom }))}
-                          placeholder="Choose any symptoms"
-                          onChange={(nextValues) => {
-                            setSymptoms((current) => [
-                              ...current.filter((symptom) => !cluster.symptomOptions.includes(symptom)),
-                              ...nextValues,
-                            ])
-                          }}
-                        />
-                      : <div className="chips">
-                          {cluster.symptomOptions.map((symptom) => (
-                            <Chip
-                              key={symptom}
-                              selected={symptoms.includes(symptom)}
-                              onClick={() => toggleSymptom(symptom)}
-                            >
-                              {symptom}
-                            </Chip>
-                          ))}
-                        </div>}
-                  </div>
-                )}
-
-                {cluster.id === 'pain-cramps' && (
-                  <ImpactSelector impacts={impacts} onToggle={toggleImpact} />
-                )}
-
-                {cluster.showsPainDetails && <>
-                  <OptionalChoice
-                    label="When did the pain happen?"
-                    options={PAIN_TIMING_OPTIONS}
-                    value={painTiming}
-                    onChange={(value) => setPainTiming(value === painTiming ? '' : value)}
-                  />
-                  <ValueChoice
-                    label="Did you take pain medicine?"
-                    options={MEDICINE_OPTIONS}
-                    value={medicineTaken}
-                    onChange={(value) => {
-                      setMedicineTaken(value === medicineTaken ? null : value)
-                      if (value !== true) setMedicineRelief('')
-                    }}
-                  />
-                  {medicineTaken === true && (
-                    <ValueChoice
-                      label="How much relief did you get?"
-                      options={MEDICINE_RELIEF_OPTIONS}
-                      value={medicineRelief}
-                      onChange={(value) => setMedicineRelief(value === medicineRelief ? '' : value)}
-                    />
+                    </details>
                   )}
-                </>}
+                </>
+              )}
 
-                {cluster.showsBleedingDetails && <>
-                  <div style={{ marginTop: 18 }}>
+              {cluster.id === 'sleep' && <>
+                <OptionalChoice label="About how long did you sleep?" options={SLEEP_HOURS_OPTIONS} value={sleepHours} onChange={(value) => setSleepHours(value === sleepHours ? '' : value)} />
+                <OptionalChoice label="How rested did you feel?" options={RESTED_OPTIONS} value={rested} onChange={(value) => setRested(value === rested ? '' : value)} />
+              </>}
+
+              {cluster.id === 'period-bleeding' && trackingModules.bleedingDetail && periodToday === false && (
+                <ValueChoice
+                  label="Did you notice spotting or unexpected bleeding?"
+                  options={[{ value: true, label: 'Yes' }, { value: false, label: 'No' }]}
+                  value={spotting}
+                  onChange={(value) => setSpotting(value === spotting ? null : value)}
+                />
+              )}
+
+              {cluster.symptomOptions.length > 0 && (
+                <div className={cluster.id === 'mood-energy' || cluster.id === 'sleep' || cluster.id === 'pain-cramps' ? 'symptom-cluster__symptoms symptom-cluster__symptoms--separated' : 'symptom-cluster__symptoms'}>
+                  {cluster.symptomOptions.length > 4
+                    ? <InlineDropdown
+                        multiple
+                        value={symptoms.filter((symptom) => cluster.symptomOptions.includes(symptom))}
+                        options={cluster.symptomOptions.map((symptom) => ({ value: symptom, label: symptom }))}
+                        placeholder="Choose any symptoms"
+                        onChange={(nextValues) => {
+                          setSymptoms((current) => [
+                            ...current.filter((symptom) => !cluster.symptomOptions.includes(symptom)),
+                            ...nextValues,
+                          ])
+                        }}
+                      />
+                    : <div className="chips">
+                        {cluster.symptomOptions.map((symptom) => (
+                          <Chip
+                            key={symptom}
+                            selected={symptoms.includes(symptom)}
+                            onClick={() => toggleSymptom(symptom)}
+                          >
+                            {symptom}
+                          </Chip>
+                        ))}
+                      </div>}
+                </div>
+              )}
+
+              {cluster.id === 'pain-cramps' && (
+                <ImpactSelector impacts={impacts} onToggle={toggleImpact} />
+              )}
+
+              {cluster.showsPainDetails && <>
+                <OptionalChoice
+                  label="When did the pain happen?"
+                  options={PAIN_TIMING_OPTIONS}
+                  value={painTiming}
+                  onChange={(value) => setPainTiming(value === painTiming ? '' : value)}
+                />
+                <ValueChoice
+                  label="Did you take pain medicine?"
+                  options={MEDICINE_OPTIONS}
+                  value={medicineTaken}
+                  onChange={(value) => {
+                    setMedicineTaken(value === medicineTaken ? null : value)
+                    if (value !== true || value === medicineTaken) setMedicineRelief('')
+                  }}
+                />
+                {medicineTaken === true && (
+                  <ValueChoice
+                    label="How much relief did you get?"
+                    options={MEDICINE_RELIEF_OPTIONS}
+                    value={medicineRelief}
+                    onChange={(value) => setMedicineRelief(value === medicineRelief ? '' : value)}
+                  />
+                )}
+              </>}
+
+              {cluster.showsBleedingDetails && (
+                <details className="daily-details">
+                  <summary>Bleeding details <CaretDown aria-hidden="true" /></summary>
+                  <div>
                     <p style={{ margin: '0 0 3px', fontSize: 14, fontWeight: 700 }}>{isToday ? 'Protection used today' : 'Protection used that day'}</p>
                     <p className="muted" style={{ margin: '0 0 9px', fontSize: 12 }}>Add how full each pad, tampon, cup, or underwear was when changed.</p>
                     <div style={{ display: 'grid', gap: 8 }}>
@@ -751,109 +648,111 @@ export default function DailyLog() {
                     value={bleedingDuration}
                     onChange={(value) => setBleedingDuration(value === bleedingDuration ? '' : value)}
                   />
-                </>}
+                </details>
+              )}
 
-                {cluster.id === 'food-fuel' && <>
-                  <ValueChoice label="How many of your usual meals or snacks did you have?" options={MEAL_OPTIONS} value={fuel.meals} onChange={(value) => setFuel((current) => ({ ...current, meals: value === current.meals ? '' : value }))} />
-                  <OptionalChoice label="How was your appetite?" options={APPETITE_OPTIONS} value={fuel.appetite} onChange={(value) => setFuel((current) => ({ ...current, appetite: value === current.appetite ? '' : value }))} />
-                  <OptionalChoice label="Any cravings?" options={CRAVING_OPTIONS} value={fuel.cravings} onChange={toggleCraving} multiple exclusiveValues={[...EXCLUSIVE_CRAVING_OPTIONS]} />
-                  {showIronFoodQuestion && <ValueChoice label="Did you have an iron-rich food today?" options={IRON_FOOD_OPTIONS} value={fuel.ironFood} onChange={(value) => setFuel((current) => ({ ...current, ironFood: value === current.ironFood ? null : value }))} />}
-                  <OptionalChoice label="How was your water intake?" options={WATER_OPTIONS} value={fuel.water} onChange={(value) => setFuel((current) => ({ ...current, water: value === current.water ? '' : value }))} />
-                </>}
-              </SymptomClusterCard>
-            ))}
-          </div>
+              {cluster.id === 'food-fuel' && <>
+                <ValueChoice label="How many of your usual meals or snacks did you have?" options={MEAL_OPTIONS} value={fuel.meals} onChange={(value) => setFuel((current) => ({ ...current, meals: value === current.meals ? '' : value }))} />
+                <OptionalChoice label="How was your appetite?" options={APPETITE_OPTIONS} value={fuel.appetite} onChange={(value) => setFuel((current) => ({ ...current, appetite: value === current.appetite ? '' : value }))} />
+                <OptionalChoice label="Any cravings?" options={CRAVING_OPTIONS} value={fuel.cravings} onChange={toggleCraving} multiple exclusiveValues={[...EXCLUSIVE_CRAVING_OPTIONS]} />
+                {showIronFoodQuestion && <ValueChoice label="Did you have an iron-rich food today?" options={IRON_FOOD_OPTIONS} value={fuel.ironFood} onChange={(value) => setFuel((current) => ({ ...current, ironFood: value === current.ironFood ? null : value }))} />}
+                <OptionalChoice label="How was your water intake?" options={WATER_OPTIONS} value={fuel.water} onChange={(value) => setFuel((current) => ({ ...current, water: value === current.water ? '' : value }))} />
+              </>}
+            </SymptomClusterCard>
+          ))}
         </div>
-      )}
+      </section>
 
-      {/* ── 4. Log it ──────────────────────────────────────────────── */}
-
-      <div style={{ marginTop: 28 }}>
-        {!canLog && (
-          <p
-            className="muted center"
-            style={{ fontSize: 12.5, marginBottom: 8 }}
-          >
-            Add one answer to continue
-          </p>
-        )}
+      <div className="daily-log-save">
         <button
           id="log-it-button"
+          className="btn btn--primary btn--block"
           type="button"
           disabled={!canLog}
           onClick={handleLogIt}
-          style={{
-            width: '100%',
-            padding: '16px',
-            border: 'none',
-            borderRadius: 14,
-            background: canLog ? 'var(--pink-accent, #713666)' : 'rgba(44,24,16,0.1)',
-            color: canLog ? '#fff' : 'rgba(44,24,16,0.35)',
-            fontSize: 16,
-            fontWeight: 700,
-            cursor: canLog ? 'pointer' : 'default',
-            transition: 'background 0.15s ease',
-          }}
         >
-          {isEditing ? 'Save changes' : 'Log it'}
+          {isEditing ? 'Save changes' : 'Save check-in'}
         </button>
-        <p className="muted center" style={{ fontSize: 11.5, marginTop: 8 }}>
-          {isEditing
-            ? 'Only this day will be updated'
-            : state.accountId
-              ? 'Saved to your account. People you invite see only the summary access you choose.'
-              : 'Saved on this device. Sign in to back it up and choose whether to share a summary.'}
-        </p>
+        <p>{!canLog ? 'One answer is enough' : isEditing ? 'Only this day will change'
+          : state.accountId ? 'Saves to your account' : 'Saves on this device'}</p>
       </div>
     </div>
+  )
+}
+
+function PainScale({ pain, setPain }) {
+  return (
+    <fieldset className="pain-scale">
+      <legend className="pain-scale__title">
+        Pain level
+      </legend>
+      <div className="pain-scale__points">
+        {Array.from({ length: 11 }, (_, i) => {
+          const val = i
+          const isSelected = pain === val
+          const isUnder    = pain !== null && val <= pain
+          const dotColor = painTone(val)
+          return (
+            <button
+              key={val}
+              id={`pain-dot-${val}`}
+              type="button"
+              aria-label={val === 0 ? 'Pain 0, no pain' : `Pain ${val}`}
+              aria-pressed={isSelected}
+              onClick={() => setPain(isSelected ? null : val)}
+              className={`pain-scale__point${isUnder ? ' is-filled' : ''}${isSelected ? ' is-selected' : ''}`}
+              style={{ '--pain-point-color': dotColor }}
+            >
+              <span className="pain-scale__number" aria-hidden="true">{val}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="pain-scale__anchors">
+        <span>0 · none</span>
+        <span>10 · worst</span>
+      </div>
+      {pain !== null && (
+        <p
+          style={{ color: painTone(pain) }}
+          className="pain-scale__status"
+          role="status"
+        >
+          {pain === 0 ? 'No pain' : pain <= ruleValue('pain.mildMaximum') ? 'Mild' : pain <= ruleValue('pain.moderateMaximum') ? 'Moderate' : pain <= ruleValue('pain.severeMaximum') ? 'Severe' : 'Extreme'} · {pain}/10
+        </p>
+      )}
+    </fieldset>
   )
 }
 
 function SymptomClusterCard({ cluster, open, onToggle, children }) {
   const Icon = CLUSTER_ICONS[cluster.id] || DotsThreeCircle
   const panelId = `symptom-cluster-${cluster.id}`
+  const row = useRef(null)
+
+  // A taller topic above this one may have just collapsed.
+  useLayoutEffect(() => {
+    if (!open || !row.current) return
+    const screen = row.current.closest('.screen')
+    const top = row.current.getBoundingClientRect().top
+    const bottom = screen.querySelector('.daily-log-save').getBoundingClientRect().top
+    if (top < screen.getBoundingClientRect().top || bottom - top < 200) {
+      row.current.scrollIntoView({ block: 'start' })
+    }
+  }, [open])
 
   return (
-    <section className={`symptom-cluster${open ? ' symptom-cluster--open' : ''}`}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={onToggle}
-        style={{
-          width: '100%', minHeight: 64, padding: '11px 13px', border: 0, background: 'transparent',
-          display: 'grid', gridTemplateColumns: '36px minmax(0, 1fr) auto', alignItems: 'center',
-          gap: 10, color: '#3F0824', textAlign: 'left', cursor: 'pointer',
-        }}
-      >
-        <span style={{ width: 36, height: 36, borderRadius: 8, background: '#F4EDF7', display: 'grid', placeItems: 'center' }}>
-          <Icon size={20} weight="duotone" color="#713666" aria-hidden="true" />
-        </span>
-        <span style={{ minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 14, fontWeight: 750 }}>{cluster.label}</span>
-          <span className="muted" style={{ display: 'block', marginTop: 2, fontSize: 11.5, lineHeight: 1.35 }}>
-            {cluster.description}
-          </span>
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-          {cluster.count > 0 && (
-            <span style={{ padding: '3px 7px', borderRadius: 10, background: '#F4EDF7', color: '#713666', fontSize: 10.5, fontWeight: 700 }}>
-              {cluster.count}
-            </span>
-          )}
-          <CaretDown
-            size={17}
-            weight="bold"
-            aria-hidden="true"
-            style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
-          />
-        </span>
+    <section className={`symptom-cluster${open ? ' symptom-cluster--open' : ''}`} data-topic={cluster.id}>
+      <button ref={row} type="button" className="daily-topic" aria-expanded={open}
+        aria-controls={panelId} onClick={onToggle}>
+        <span className="daily-topic__icon"><Icon size={20} weight="duotone" aria-hidden="true" /></span>
+        <span className="daily-topic__label">{cluster.label}</span>
+        {cluster.preview && <span className="daily-topic__preview">{cluster.preview}</span>}
+        <CaretDown className="daily-topic__caret" size={16} weight="bold" aria-hidden="true" />
       </button>
-      {open && (
-        <div id={panelId} className="symptom-cluster__panel">
-          <div style={{ paddingTop: 13 }}>{children}</div>
-        </div>
-      )}
+      <div id={panelId} className="symptom-cluster__panel" hidden={!open}>
+        {open && children}
+      </div>
     </section>
   )
 }
@@ -908,45 +807,6 @@ function MoodPmsQuestions({ values, onChange, functionalImpact, onImpactChange, 
         I am not feeling safe
       </button>
       {safetyConcern && <MoodSafetyCard compact />}
-    </div>
-  )
-}
-
-function VibeSelector({ vibe, onChange, isToday }) {
-  return (
-    <div>
-      <p style={{ margin: '0 0 10px', fontWeight: 700, fontSize: 14 }}>
-        {isToday ? 'How are you feeling today?' : 'How were you feeling that day?'}
-      </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 7 }}>
-        {VIBE_OPTIONS.map(({ key, label, Icon, color, value }) => {
-          const selected = vibe?.key === key
-          return (
-            <button
-              key={key}
-              id={`vibe-${key}`}
-              type="button"
-              className="daily-log-choice"
-              aria-label={label}
-              aria-pressed={selected}
-              onClick={() => onChange(selected ? null : { key, label, value })}
-              style={{
-                aspectRatio: '1', minHeight: 48, border: `1.5px solid ${selected ? color : 'rgba(44,24,16,0.08)'}`,
-                borderRadius: 12, background: selected ? `color-mix(in srgb, ${color} 14%, white)` : '#fff',
-                display: 'grid', placeItems: 'center', cursor: 'pointer',
-                transition: 'background 0.12s ease, border 0.12s ease',
-              }}
-            >
-              <Icon size={24} weight={selected ? 'fill' : 'duotone'} color={color} />
-            </button>
-          )
-        })}
-      </div>
-      {vibe && (
-        <p style={{ margin: '6px 0 0', textAlign: 'center', fontSize: 12, color: VIBE_OPTIONS.find((option) => option.key === vibe.key)?.color, fontWeight: 600 }}>
-          {vibe.label}
-        </p>
-      )}
     </div>
   )
 }

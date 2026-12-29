@@ -23,6 +23,7 @@ test('clears all app-owned device information without touching unrelated storage
     'maisie.pilot-daily-active.v1': 'daily',
     'maisie.pilot-pending-metrics.v1': 'pending',
     'maisie.savedArticles': 'articles',
+    'maisie.savedVisuals': 'visuals',
     'maisie.dailyLog.openClusters': 'sections',
     'maisie-wellbeing-favorites-v1': 'favourites',
     'maisie.health.legacy': 'legacy',
@@ -31,7 +32,7 @@ test('clears all app-owned device information without touching unrelated storage
 
   const removed = clearMaisieDeviceStorage(device)
 
-  assert.equal(removed.length, 11)
+  assert.equal(removed.length, 12)
   assert.equal(device.length, 1)
   assert.equal(device.getItem('another-app.preference'), 'keep')
   assert.equal(device.getItem('maisie.guestTracker.v3'), null)

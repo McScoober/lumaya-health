@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
+import { trackerRecords, diffRecords } from '../lib/trackerRecords.js'
+import { stateFromSynchronizedPreferences } from './storeMigration.js'
+import { readGuestTracker, saveGuestTracker } from '../lib/guestTracker.js'
+import { urgentPhysicalSafetyStatus } from '../engine/rules/safety.js'
 
 const compiled = await build({
   entryPoints: ['src/state/store.jsx'], bundle: true, write: false, format: 'esm', platform: 'node',
@@ -14,6 +18,118 @@ const compiled = await build({
 })
 const { reducer, freshState } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`)
 const { periodStartKeys } = await import('../engine/cyclePredictor.js')
+
+test('a full check-in edit keeps earlier soaking evidence and non-medicine relief', () => {
+  const dateKey = '2026-09-11'
+  const before = {
+    ...freshState(),
+    dailyLogs: { [dateKey]: {
+      checkinCompleted: true, pain: 6, symptoms: ['Dizziness'], bleedingExperience: 'Soaked protection',
+      reliefAttempted: ['Heat', 'Rest'], reliefReceived: 'Helped a little',
+    } },
+  }
+  // The full editor submits the defaults for every visible group, including untouched ones.
+  const edit = {
+    type: 'LOG_DAILY', dateKey, mood: 'Good', pain: 6, symptoms: ['Dizziness'],
+    medicineTaken: null, medicineRelief: '',
+    bleeding: { clots: '', flooding: null, productFullness: { light: 0, moderate: 0, full: 0 } },
+    clearOptionalFields: ['medicineTaken', 'medicineRelief', 'bleeding', 'bleedingDuration'],
+  }
+  const updated = reducer(before, edit)
+  const log = trackerRecords(updated).dailyLogs[dateKey]
+  assert.deepEqual(log.reliefAttempted, ['Heat', 'Rest'])
+  assert.equal(log.reliefReceived, 'Helped a little')
+  assert.equal(log.bleedingExperience, 'Soaked protection')
+  assert.equal(log.bleeding, undefined)
+  assert.equal(urgentPhysicalSafetyStatus(updated.dailyLogs, dateKey).reason, 'urgent-bleeding')
+
+  const clots = reducer(updated, { ...edit, bleeding: { ...edit.bleeding, clots: 'Small' } })
+  assert.equal(clots.dailyLogs[dateKey].bleedingExperience, 'Soaked protection')
+  const corrected = reducer(clots, { ...edit, bleeding: { ...edit.bleeding, flooding: false } })
+  assert.equal(corrected.dailyLogs[dateKey].bleedingExperience, undefined)
+  assert.equal(corrected.dailyLogs[dateKey].bleeding.flooding, false)
+  assert.equal(urgentPhysicalSafetyStatus(corrected.dailyLogs, dateKey).triggered, false)
+})
+
+test('unchanged medication answers preserve the original details and corrections keep other relief', () => {
+  const dateKey = '2026-09-11'
+  const original = { reliefAttempted: ['Heat', 'Pain medicine'], reliefReceived: 'Helped a little' }
+  const action = { type: 'LOG_DAILY', dateKey, clearOptionalFields: ['medicineTaken', 'medicineRelief'] }
+  const saved = reducer({ ...freshState(), dailyLogs: { [dateKey]: original } },
+    { ...action, medicineTaken: true, medicineRelief: 'partial', energy: 2 })
+  assert.deepEqual(saved.dailyLogs[dateKey].reliefAttempted, original.reliefAttempted)
+  assert.equal(saved.dailyLogs[dateKey].reliefReceived, original.reliefReceived)
+  for (const medicineTaken of [false, null]) {
+    const changed = reducer(saved, { ...action, medicineTaken, medicineRelief: '' })
+    const log = changed.dailyLogs[dateKey]
+    assert.deepEqual(log.reliefAttempted, ['Heat'])
+    assert.equal(log.reliefReceived, original.reliefReceived)
+    assert.equal(log.medicineTaken, medicineTaken ?? undefined)
+    assert.equal(log.medicineRelief, undefined)
+  }
+})
+
+test('explicit No to pain medicine survives edits and is different from clearing the question', () => {
+  const dateKey = '2025-06-10'
+  const log = { type: 'LOG_DAILY', dateKey, pain: 3, clearOptionalFields: ['medicineTaken', 'medicineRelief'] }
+  const yes = reducer(freshState(), { ...log, medicineTaken: true, medicineRelief: 'partial' })
+  const no = reducer(yes, { ...log, medicineTaken: false, medicineRelief: '' })
+  const edited = reducer(no, { type: 'LOG_DAILY', dateKey, mood: 'Good' })
+  assert.equal(trackerRecords(edited).dailyLogs[dateKey].medicineTaken, false)
+  assert.equal(edited.dailyLogs[dateKey].medicineRelief, undefined)
+  assert.equal(reducer(edited, { ...log, medicineTaken: null }).dailyLogs[dateKey].medicineTaken, undefined)
+})
+
+test('a safety response and period entry travel together and the response can be cleared', () => {
+  const dateKey = '2025-06-08'
+  const action = { type: 'LOG_DAILY', dateKey, safetyConcern: true, clearOptionalFields: ['safetyConcern'] }
+  const state = reducer(reducer(freshState(), action), { type: 'UPDATE_PERIOD_STATUS', dateKey, period: true })
+  const payload = trackerRecords(state)
+  assert.equal(payload.dailyLogs[dateKey].safetyConcern, true)
+  assert.equal(payload.periodLogs[dateKey].period, true)
+  const cleared = reducer(state, { ...action, safetyConcern: false })
+  assert.equal(trackerRecords(cleared).dailyLogs[dateKey].safetyConcern, undefined)
+})
+
+test('editing a different month never splits a continuation at a partially loaded boundary', () => {
+  const edge = '2025-07-02'
+  const previous = { ...freshState(), accountId: 'test', cycles: [{ start_date: '2025-06-29' }],
+    periodLogs: { [edge]: { period: true, status: 'continued', periodStart: false } } }
+  for (const action of [
+    { type: 'UPDATE_PERIOD_STATUS', dateKey: '2025-09-01', period: true },
+    { type: 'SAVE_PERIOD_DATES', changes: { '2025-09-01': true }, id: 1 },
+  ]) {
+    const next = reducer(previous, action)
+    const delta = diffRecords(trackerRecords(previous), trackerRecords(next))
+    assert.equal(delta.periodLogs[edge], undefined)
+    assert.deepEqual(periodStartKeys(next.periodLogs), ['2025-09-01'])
+    assert.equal(next.answers.prevStart, '2025-06-29')
+    const loaded = reducer(next, { type: 'MERGE_HISTORY', periodLogs: { '2025-06-29': { period: true } } })
+    assert.deepEqual(periodStartKeys(loaded.periodLogs), ['2025-06-29', '2025-09-01'])
+  }
+})
+
+test('forecast preferences persist separately from health records and stay with their owner', () => {
+  const before = { ...freshState(), periodLogs: { '2026-11-30': { period: true }, '2026-12-06': { period: true } } }
+  const payload = { usualCycleLength: 30, excludedForecastCycles: ['2026-11-30/2026-12-06'] }
+  const state = reducer(before, { type: 'SET_PROFILE', payload })
+  const records = trackerRecords(state)
+  assert.deepEqual(Object.keys(diffRecords(trackerRecords(before), records)), ['settings'])
+  assert.deepEqual(state.periodLogs, before.periodLogs)
+  const { preferences, profile } = records.settings
+  const restored = stateFromSynchronizedPreferences(preferences, profile)
+  const account = reducer(freshState(), { type: 'HYDRATE', payload: { ...restored, userId: 'a' } })
+  const values = new Map()
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }
+  saveGuestTracker(storage, state)
+  for (const saved of [account, readGuestTracker(storage)]) {
+    assert.equal(saved.profile.usualCycleLength, 30)
+    assert.deepEqual(saved.profile.excludedForecastCycles, payload.excludedForecastCycles)
+  }
+  const other = reducer(account, { type: 'HYDRATE', payload: { userId: 'b' } })
+  assert.equal(other.profile.usualCycleLength, undefined)
+  assert.equal(other.profile.excludedForecastCycles, undefined)
+})
 
 test('marking a period automatically derives the first day and backfilling moves it', () => {
   let state = freshState()
@@ -98,6 +214,32 @@ test('a changed symptom is immediately recalculated by the shared local engine',
   const after = reducer(before, { type: 'LOG_DAILY', dateKey: '2026-09-11', pain: 8 })
   assert.equal(after.result.authority, 'local-rules-engine')
   assert.equal(after.dailyLogs['2026-09-11'].pain, 8)
+})
+test('a quick mood edit can replace or clear a score without changing other answers', () => {
+  const dateKey = '2026-09-11'
+  const before = {
+    ...freshState(),
+    dailyLogs: { [dateKey]: {
+      mood: 'Good', vibe: 4, vibeLabel: 'good', pain: 7, energy: 2, symptoms: ['Spotting', 'Cramps'],
+    } },
+    periodLogs: { [dateKey]: { period: true, flow: 'medium' } },
+  }
+  const action = { type: 'LOG_DAILY', dateKey, clearOptionalFields: ['mood'] }
+  const mixed = reducer(before, { ...action, mood: 'Mixed / not sure', vibeLabel: 'mixed' })
+  const log = mixed.dailyLogs[dateKey]
+  assert.equal(log.mood, 'Mixed / not sure')
+  assert.equal(log.vibeLabel, 'mixed')
+  assert.equal('vibe' in log, false)
+  assert.equal(log.pain, 7)
+  assert.equal(log.energy, 2)
+  assert.deepEqual(log.symptoms, ['Spotting', 'Cramps'])
+  assert.deepEqual(mixed.periodLogs, before.periodLogs)
+
+  const scored = reducer(mixed, { ...action, mood: 'Meh', vibeLabel: 'meh', vibe: 2 })
+  assert.equal(scored.dailyLogs[dateKey].vibe, 2)
+  const cleared = reducer(scored, action).dailyLogs[dateKey]
+  for (const key of ['vibe', 'vibeLabel', 'mood']) assert.equal(key in cleared, false)
+  assert.equal(cleared.energy, 2)
 })
 test('editing a daily log replaces its answers without removing unrelated fields', () => {
   const before = {
@@ -298,4 +440,119 @@ test('optional family history stays in synchronized history state', () => {
   assert.equal(state.history.familyStatus, 'yes')
   assert.equal(state.history.familyText, 'A parent has very heavy periods.')
   assert.equal(state.answers.familyStatus, undefined)
+})
+
+test('period date edits join runs across months and Undo restores flow, check-ins and estimates', () => {
+  const original = {
+    ...freshState(),
+    answers: { started: 'Yes', lastStart: '2025-03-02', prevStart: '2025-02-27' },
+    periodLogs: {
+      '2025-02-27': { period: true, status: 'confirmed', flow: 'light' },
+      '2025-02-28': { status: 'possible', estimatedFrom: '2025-02-27', period: false },
+      '2025-03-02': { period: true, status: 'confirmed', flow: 'medium' },
+      '2025-03-03': { period: true, status: 'confirmed', flow: 'heavy' },
+      '2025-03-04': { status: 'possible', estimatedFrom: '2025-03-02', period: false },
+    },
+    dailyLogs: { '2025-03-03': { mood: 'Good', symptoms: ['Cramps'], pain: 4 } },
+  }
+  const snapshot = structuredClone(original)
+  const saved = reducer(original, { type: 'SAVE_PERIOD_DATES', id: 1, changes: {
+    '2025-03-01': true, '2025-02-28': true, '2025-03-03': false,
+  } })
+  assert.deepEqual(periodStartKeys(saved.periodLogs), ['2025-02-27'])
+  assert.equal(saved.periodLogs['2025-03-02'].flow, 'medium')
+  assert.equal(saved.periodLogs['2025-03-03'].flow, undefined)
+  assert.equal(saved.answers.lastStart, '2025-02-27')
+  assert.equal(saved.answers.prevStart, undefined)
+  assert.ok(!Object.values(saved.periodLogs).some(day => day.estimatedFrom === '2025-03-02'))
+  assert.deepEqual(saved.dailyLogs, snapshot.dailyLogs)
+  assert.deepEqual(original, snapshot)
+  assert.equal(reducer(saved, { type: 'UNDO_PERIOD_DATES', id: 2 }), saved)
+  const restored = reducer(saved, { type: 'UNDO_PERIOD_DATES', id: 1 })
+  assert.deepEqual(restored.answers, original.answers)
+  assert.deepEqual(restored.periodLogs, original.periodLogs)
+  assert.deepEqual(restored.dailyLogs, original.dailyLogs)
+  assert.equal(reducer(restored, { type: 'UNDO_PERIOD_DATES', id: 1 }), restored)
+})
+
+test('splitting a run recalculates both starts and a later edit invalidates stale Undo', () => {
+  const before = { ...freshState(), answers: { started: 'Not yet' } }
+  const joined = reducer(before, { type: 'SAVE_PERIOD_DATES', id: 1, changes: {
+    '2025-01-30': true, '2025-01-31': true, '2025-02-01': true,
+  } })
+  assert.equal(joined.answers.started, 'Yes')
+  assert.deepEqual(reducer(joined, { type: 'UNDO_PERIOD_DATES', id: 1 }).answers, before.answers)
+  const split = reducer(joined, { type: 'SAVE_PERIOD_DATES', id: 2, changes: { '2025-01-31': false } })
+  assert.deepEqual(periodStartKeys(split.periodLogs), ['2025-01-30', '2025-02-01'])
+  assert.equal(split.periodLogs['2025-01-31'].status, 'not_period')
+  const edited = reducer(split, { type: 'UPDATE_PERIOD_STATUS', period: true, dateKey: '2025-01-31' })
+  assert.equal(reducer(edited, { type: 'UNDO_PERIOD_DATES', id: 2 }), edited)
+})
+
+test('single and calendar saves need no grouping choice and allow correction afterwards', () => {
+  const save = dateKey => ({ type: 'UPDATE_PERIOD_STATUS', dateKey, period: true, periodPromptAnswered: true })
+  const first = reducer(freshState(), save('2025-01-28'))
+  const daily = reducer(first, { ...save('2025-02-06'), source: 'daily-log' })
+  assert.deepEqual(periodStartKeys(daily.periodLogs), ['2025-01-28', '2025-02-06'])
+  const batch = reducer(daily, { type: 'SAVE_PERIOD_DATES', id: 8,
+    changes: { '2025-02-07': true, '2025-02-14': true } })
+  assert.deepEqual(periodStartKeys(batch.periodLogs), ['2025-01-28', '2025-02-06', '2025-02-14'])
+  assert.equal(batch.periodLogs['2025-02-13']?.period, undefined)
+  assert.deepEqual(reducer(batch, { type: 'UNDO_PERIOD_DATES', id: 8 }).periodLogs, daily.periodLogs)
+  const linked = reducer(batch, { ...save('2025-02-06'), periodChoices: { '2025-02-06': 'same' } })
+  assert.deepEqual(periodStartKeys(linked.periodLogs), ['2025-01-28', '2025-02-14'])
+  assert.equal(linked.periodLogs['2025-02-05']?.period, undefined)
+})
+
+test('a saved continuation survives edits and reload without resetting the cycle or filling unlogged days', () => {
+  const before = reducer(freshState(), { type: 'UPDATE_PERIOD_STATUS', dateKey: '2025-01-28', period: true })
+  const linked = reducer(before, { type: 'UPDATE_PERIOD_STATUS', dateKey: '2025-02-06', period: true,
+    periodChoices: { '2025-02-06': 'same' }, flow: 'light' })
+  const edited = reducer(linked, { type: 'UPDATE_PERIOD_STATUS', dateKey: '2025-02-06', period: true, flow: 'medium' })
+  const loaded = reducer(freshState(), { type: 'HYDRATE', payload: edited })
+  assert.equal(loaded.periodLogs['2025-02-06'].status, 'continued')
+  assert.equal(loaded.periodLogs['2025-02-06'].flow, 'medium')
+  assert.equal(loaded.periodLogs['2025-02-07'], undefined)
+  assert.equal(loaded.periodLogs['2025-02-05'], undefined)
+  assert.equal(loaded.answers.lastStart, '2025-01-28')
+  assert.equal(loaded.result.observedFullCycleCount, 0)
+  const separate = reducer(loaded, { type: 'UPDATE_PERIOD_STATUS', dateKey: '2025-02-06', period: true,
+    periodChoices: { '2025-02-06': 'new' } })
+  assert.equal(separate.answers.lastStart, '2025-02-06')
+  assert.equal(separate.answers.prevStart, '2025-01-28')
+  assert.equal(separate.result.observedFullCycleCount, 1)
+})
+
+test('batch continuations group only selected days and Undo restores both starts and provisional days', () => {
+  const before = reducer(freshState(), { type: 'UPDATE_PERIOD_STATUS', dateKey: '2025-01-28', period: true })
+  const saved = reducer(before, { type: 'SAVE_PERIOD_DATES', id: 7,
+    changes: { '2025-02-02': true, '2025-02-03': true, '2025-02-11': true },
+    periodChoices: { '2025-02-02': 'same', '2025-02-11': 'new' } })
+  assert.deepEqual(periodStartKeys(saved.periodLogs), ['2025-01-28', '2025-02-11'])
+  assert.equal(saved.periodLogs['2025-02-02'].status, 'continued')
+  assert.equal(saved.periodLogs['2025-02-04'], undefined)
+  const restored = reducer(saved, { type: 'UNDO_PERIOD_DATES', id: 7 })
+  assert.deepEqual(restored.periodLogs, before.periodLogs)
+  assert.deepEqual(restored.answers, before.answers)
+})
+
+test('bulk period saves reject invalid or future dates without partial writes', () => {
+  const state = freshState()
+  for (const bad of ['2999-01-01', '2025-02-30', '2025-01-00', 'bad']) {
+    assert.equal(reducer(state, { type: 'SAVE_PERIOD_DATES', id: 1,
+      changes: { '2025-01-01': true, [bad]: true } }), state)
+  }
+})
+
+test('a buffered history read preserves a recent edit and replaces provisional dates with actual records', () => {
+  const edited = reducer(freshState(), { type: 'SAVE_PERIOD_DATES', id: 1, changes: {
+    '2025-03-01': true, '2025-02-28': false,
+  } })
+  assert.equal(edited.periodLogs['2025-03-02'].status, 'possible')
+  const loaded = reducer(edited, { type: 'MERGE_HISTORY', periodLogs: {
+    '2025-02-28': { period: true, status: 'confirmed' },
+    '2025-03-02': { period: true, status: 'confirmed', flow: 'light' },
+  } })
+  assert.equal(loaded.periodLogs['2025-02-28'].status, 'not_period')
+  assert.equal(loaded.periodLogs['2025-03-02'].flow, 'light')
 })

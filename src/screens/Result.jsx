@@ -55,7 +55,7 @@ export default function Result() {
         <div style={{ background: '#fff', border: '1px solid var(--border-light)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
           <Flower size={22} weight="duotone" color="var(--rose)" aria-hidden="true" style={{ flexShrink: 0 }} />
           <div>
-            <p style={{ margin: 0, fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>Cycle + Patterns</p>
+            <p style={{ margin: 0, fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>My Body</p>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>Track how energy, skin, sleep, and mood shift across your cycle.</p>
           </div>
         </div>

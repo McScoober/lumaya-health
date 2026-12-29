@@ -11,6 +11,14 @@ function storage() {
   }
 }
 
+test('a failed rewrite keeps the last readable device record', () => {
+  const device = storage()
+  saveGuestTracker(device, { dailyLogs: { '2026-09-01': { pain: 2 } } })
+  device.setItem = () => { throw new Error('Out of space') }
+  assert.equal(readGuestTracker(device).dailyLogs['2026-09-01'].pain, 2)
+  assert.equal(readGuestTracker(device).dailyLogs['2026-09-01'].pain, 2)
+})
+
 test('guest tracking preferences and existing logs persist together', () => {
   const device = storage()
   const state = {

@@ -1,4 +1,4 @@
-import { addDays, dateKeyLocal } from '../engine/cyclePredictor.js'
+import { addDays, dateKeyLocal, NEARBY_PERIOD_DAYS } from '../engine/cyclePredictor.js'
 
 export const INITIAL_HISTORY_MONTHS = 18
 export const HISTORY_PAGE_MONTHS = 12
@@ -19,8 +19,8 @@ export function bufferedMonthRange(month) {
   const first = startOfMonth(month)
   const nextMonth = addMonths(first, 1)
   return {
-    start: dateKeyLocal(addDays(first, -7)),
-    end: dateKeyLocal(addDays(nextMonth, 6)),
+    start: dateKeyLocal(addDays(first, -NEARBY_PERIOD_DAYS)),
+    end: dateKeyLocal(addDays(nextMonth, NEARBY_PERIOD_DAYS - 1)),
   }
 }
 

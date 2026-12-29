@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   ArrowRight,
   ArrowCounterClockwise,
-  BookOpenText,
   FlowerLotus,
   MoonStars,
   Pause,
@@ -15,13 +14,15 @@ import {
   Timer,
 } from '@phosphor-icons/react'
 import { TopBar } from '../components/ui.jsx'
+import ActivityLink from '../components/ActivityLink.jsx'
+import BottomSheet from '../components/BottomSheet.jsx'
 import { recordPilotMetric } from '../lib/pilotMetrics.js'
 
 const TOOLS = [
-  { id: 'reset', title: 'Reset', description: 'A one-minute pause.', duration: 'About 1 minute', Icon: FlowerLotus, tone: 'sage' },
-  { id: 'focus', title: 'Focus', description: 'Start one thing, five minutes at a time.', duration: '5-15 minutes', Icon: Target, tone: 'lavender' },
-  { id: 'wind-down', title: 'Wind down', description: 'One small step before bed.', duration: 'Go at your pace', Icon: MoonStars, tone: 'rose' },
-  { id: 'move', title: 'Move', description: 'An easy seated or standing break.', duration: '30 seconds or 2 minutes', Icon: PersonSimple, tone: 'gold' },
+  { id: 'reset', title: 'Reset', description: 'Guided pause · 1 min', duration: 'About 1 minute', Icon: FlowerLotus, tone: 'sage' },
+  { id: 'focus', title: 'Focus', description: 'Timer · 5–15 min', duration: '5–15 minutes', Icon: Target, tone: 'lavender' },
+  { id: 'wind-down', title: 'Wind down', description: 'Bedtime routine', duration: 'Go at your pace', Icon: MoonStars, tone: 'rose' },
+  { id: 'move', title: 'Move', description: 'Seated or standing · 30 sec–2 min', duration: '30 seconds or 2 minutes', Icon: PersonSimple, tone: 'gold' },
 ]
 
 const RESET_MODES = {
@@ -168,14 +169,13 @@ function useWellbeingFavorites() {
 
 function ToolLink({ tool, favorite, onToggleFavorite }) {
   const Icon = tool.Icon
-  const metricId = tool.id === 'wind-down' ? 'wind_down' : tool.id
   return (
     <div className={`wellbeing-tool-row wellbeing-tool-row--${tool.tone}`}>
-      <Link className="wellbeing-tool" to={`/learn/tools/${tool.id}`} onClick={() => { void recordPilotMetric(`tool_${metricId}_opened`) }}>
+      <ActivityLink className="wellbeing-tool" tool={tool.id}>
         <span className="wellbeing-tool__icon" aria-hidden="true"><Icon size={23} weight="duotone" /></span>
         <span className="wellbeing-tool__copy"><strong>{tool.title}</strong><small>{tool.description}</small></span>
         <ArrowRight size={19} aria-hidden="true" />
-      </Link>
+      </ActivityLink>
       <button className="wellbeing-favorite" type="button" aria-label={`${favorite ? 'Remove' : 'Add'} ${tool.title} ${favorite ? 'from' : 'to'} go-to tools`} aria-pressed={favorite} onClick={() => onToggleFavorite(tool.id)}>
         <Star size={19} weight={favorite ? 'fill' : 'regular'} aria-hidden="true" />
       </button>
@@ -183,49 +183,35 @@ function ToolLink({ tool, favorite, onToggleFavorite }) {
   )
 }
 
-export function WellbeingHome() {
+export function WellbeingTools() {
+  const navigate = useNavigate()
+  const { state } = useLocation()
   const { favorites, toggleFavorite } = useWellbeingFavorites()
-  const favoriteTools = TOOLS.filter((tool) => favorites.includes(tool.id))
-  const otherTools = TOOLS.filter((tool) => !favorites.includes(tool.id))
-  const renderTool = (tool) => <ToolLink key={tool.id} tool={tool} favorite={favorites.includes(tool.id)} onToggleFavorite={toggleFavorite} />
+  const shortcuts = TOOLS.filter(tool => favorites.includes(tool.id))
+  const showTools = tools => navigate('.', { replace: true, state: { ...state, tools } })
 
   return (
-    <div className="screen screen--pad-bottom wellbeing-screen">
-      <TopBar title="Wellbeing" onBack={false} />
-      <p className="wellbeing-intro">Small tools for whatever today brings.</p>
-
-      <section className="wellbeing-library-section" aria-labelledby="wellbeing-library-title">
-        <div className="wellbeing-section-heading">
-          <h2 id="wellbeing-library-title">Learn library</h2>
-          <span>Guides and articles</span>
-        </div>
-        <Link to="/learn/library" className="wellbeing-library-link">
-          <span className="wellbeing-library-link__icon" aria-hidden="true"><BookOpenText size={21} weight="duotone" /></span>
-          <span><strong>Browse health guides</strong><small>Periods, body changes, and saved articles.</small></span>
-          <ArrowRight size={19} aria-hidden="true" />
-        </Link>
-      </section>
-
-      {favoriteTools.length > 0 && <section aria-labelledby="wellbeing-favorites-title">
-        <div className="wellbeing-section-heading">
-          <h2 id="wellbeing-favorites-title">Your go-tos</h2>
-          <span>Saved on this device</span>
-        </div>
-        <div className="wellbeing-tool-list">{favoriteTools.map(renderTool)}</div>
-      </section>}
-
-      {otherTools.length > 0 && <section className="wellbeing-all-tools" aria-labelledby="wellbeing-tools-title">
-        <div className="wellbeing-section-heading">
-          <h2 id="wellbeing-tools-title">{favoriteTools.length ? 'Explore tools' : 'Tools'}</h2>
-          <span>Short and optional</span>
-        </div>
-        <div className="wellbeing-tool-list">
-          {otherTools.map(renderTool)}
-        </div>
-      </section>}
-
-      {favoriteTools.length > 0 && <p className="wellbeing-device-note">Go-to choices are saved on this device. They are not health data.</p>}
-    </div>
+    <>
+      <button type="button" aria-haspopup="dialog" aria-label="Wellbeing tools" onClick={() => showTools(true)}>
+        <FlowerLotus size={18} aria-hidden="true" /> Tools
+      </button>
+      {shortcuts.length > 0 && (
+        <nav className="wellbeing-go-tos" aria-label="Your go-to tools">
+          {shortcuts.map(({ id, title, Icon }) => (
+            <ActivityLink key={id} tool={id}><Icon size={17} aria-hidden="true" />{title}</ActivityLink>
+          ))}
+        </nav>
+      )}
+      {state?.tools && (
+        <BottomSheet title="All tools" onClose={() => showTools(false)}>
+          <div className="wellbeing-tool-list">
+            {TOOLS.map(tool => (
+              <ToolLink key={tool.id} tool={tool} favorite={favorites.includes(tool.id)} onToggleFavorite={toggleFavorite} />
+            ))}
+          </div>
+        </BottomSheet>
+      )}
+    </>
   )
 }
 
@@ -631,6 +617,7 @@ function MoveTool() {
 
 export function WellbeingTool() {
   const { tool: toolId } = useParams()
+  const { state } = useLocation()
   const tool = useMemo(() => TOOLS.find((item) => item.id === toolId), [toolId])
   const { favorites, toggleFavorite } = useWellbeingFavorites()
   if (!tool) return <div className="screen"><TopBar title="Wellbeing" /><p>This tool is not available.</p><Link to="/learn">Back to Wellbeing</Link></div>
@@ -645,7 +632,7 @@ export function WellbeingTool() {
   }[tool.id]
   return (
     <div className={`screen screen--pad-bottom wellbeing-screen wellbeing-tool-screen wellbeing-tool-screen--${tool.tone}`}>
-      <TopBar title="Wellbeing" />
+      <TopBar title={state?.fromTiredness ? 'Feeling tired' : 'Wellbeing'} />
       <div className={`wellbeing-tool-heading wellbeing-tool-heading--${tool.tone}`}>
         <span aria-hidden="true"><Icon size={25} weight="duotone" /></span>
         <div className="wellbeing-tool-heading__copy"><h1>{tool.title}</h1><small>{tool.duration}</small></div>
@@ -654,7 +641,7 @@ export function WellbeingTool() {
         </button>
       </div>
       <Activity />
-      <Link className="wellbeing-back-link" to="/learn"><ArrowLeft size={17} /> All wellbeing tools</Link>
+      <Link className="wellbeing-back-link" to="/learn" state={{ tools: true }}><ArrowLeft size={17} /> All wellbeing tools</Link>
     </div>
   )
 }

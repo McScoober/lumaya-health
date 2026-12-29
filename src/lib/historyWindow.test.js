@@ -8,8 +8,8 @@ test('startup history begins at the first day of the 18-month window', () => {
 
 test('calendar month fetch includes enough overlap to recognize period runs', () => {
   assert.deepEqual(bufferedMonthRange(new Date('2026-09-15T12:00:00')), {
-    start: '2026-08-25',
-    end: '2026-10-07',
+    start: '2026-08-18',
+    end: '2026-10-14',
   })
 })
 

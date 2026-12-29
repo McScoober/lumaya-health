@@ -6,7 +6,7 @@ import { Button, Chip, ChipGroup, ProgressBar } from '../components/ui.jsx'
 import InlineDropdown from '../components/InlineDropdown.jsx'
 import NativeDateField from '../components/NativeDateField.jsx'
 import { dateKeyLocal } from '../engine/cyclePredictor.js'
-import { PAIN_ANCHORS, painLabel } from '../data/questions.js'
+import { painDescription, painLabel } from '../data/questions.js'
 import {
   HEALTH_BACKGROUND_SECTIONS,
   applicableHealthQuestions,
@@ -327,7 +327,7 @@ function HealthQuestion({ question, number, value, onChange, detailValue, onDeta
           <div><strong>{typeof value === 'number' ? value : 'Choose'}</strong><span>{typeof value === 'number' ? painLabel(value) : 'Move the slider to answer'}</span></div>
           <input className="slider" type="range" min="0" max="10" step="1" value={sliderValue} onChange={(event) => onChange(Number(event.target.value))} />
           <div className="health-question__anchors"><span>0 · No pain</span><span>10 · Worst imaginable</span></div>
-          {typeof value === 'number' && <small>{PAIN_ANCHORS.find((anchor) => value >= anchor.range[0] && value <= anchor.range[1])?.desc}</small>}
+          {typeof value === 'number' && <small>{painDescription(value)}</small>}
         </div>
       )}
 

@@ -5,8 +5,8 @@ import { features } from '../config/features.js'
 
 const TABS = [
   { to: '/home', label: 'Home', Icon: House },
-  { to: '/patterns', label: 'Patterns', Icon: CalendarBlank },
-  ...(features.routeSummary ? [{ to: '/route', label: 'Route', Icon: FirstAid }] : []),
+  { to: '/patterns', label: 'My Body', Icon: CalendarBlank },
+  ...(features.routeSummary ? [{ to: '/route', label: 'Support', Icon: FirstAid }] : []),
   { to: '/learn', label: 'Wellbeing', Icon: FlowerLotus },
   { to: '/me', label: 'Me', Icon: UserCircle },
 ]
@@ -27,13 +27,7 @@ export default function TabBar() {
             aria-current={active ? 'page' : undefined}
             onClick={() => navigate(t.to)}
           >
-            <span className="tabbar__icon" aria-hidden="true" style={{ position: 'relative' }}>
-              <IconComponent 
-                size={22} 
-                weight={active ? 'fill' : 'duotone'} 
-                color={active ? 'var(--pink-accent)' : 'var(--text-secondary)'} 
-              />
-            </span>
+            <IconComponent size={21} weight="regular" aria-hidden="true" />
             {t.label}
           </button>
         )

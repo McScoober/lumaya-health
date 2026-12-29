@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
   BookmarkSimple,
@@ -15,6 +15,12 @@ import {
 } from '@phosphor-icons/react'
 import { TopBar } from '../components/ui.jsx'
 import MaisieLogo from '../components/MaisieLogo.jsx'
+import Masthead from '../components/Masthead.jsx'
+import GuideIllustration from '../components/GuideIllustration.jsx'
+import { VisualSheet } from '../components/VisualGuide.jsx'
+import { GUIDE_SHEETS } from '../content/learn/visualGuides.js'
+import { LESSONS } from '../content/learn/lessons.js'
+import useSavedVisuals from '../lib/useSavedVisuals.js'
 import { useStore } from '../state/store.jsx'
 import { colors } from '../theme/tokens.js'
 import {
@@ -86,13 +92,13 @@ function ArticleIcon({ category, size = 22 }) {
   return <Icon size={size} weight="duotone" />
 }
 
-function BookmarkButton({ slug, saved, onToggle }) {
+export function BookmarkButton({ slug, saved, onToggle, title, kind = 'article' }) {
   const isSaved = saved.includes(slug)
   return (
     <button
       type="button"
       onClick={() => onToggle(slug)}
-      aria-label={isSaved ? 'Remove from saved articles' : 'Save article'}
+      aria-label={(isSaved ? `Remove from saved ${kind}s` : `Save ${kind}`) + (title ? ` · ${title}` : '')}
       aria-pressed={isSaved}
       style={{
         width: 44,
@@ -111,7 +117,7 @@ function BookmarkButton({ slug, saved, onToggle }) {
   )
 }
 
-function ArticleCard({ article, saved, onToggle, compact = false }) {
+function ArticleCard({ article, saved, onToggle, compact = false, eyebrow }) {
   const tone = categoryColors(article.category)
   return (
     <article style={{
@@ -145,7 +151,7 @@ function ArticleCard({ article, saved, onToggle, compact = false }) {
           letterSpacing: '0.08em',
           marginBottom: 5,
         }}>
-          {categoryFor(article.category)?.title}
+          {eyebrow || categoryFor(article.category)?.title}
         </div>
         <h3 style={{ margin: 0, fontSize: compact ? 15 : 16, lineHeight: 1.3, color: colors.plum900 }}>
           {article.title}
@@ -160,11 +166,31 @@ function ArticleCard({ article, saved, onToggle, compact = false }) {
   )
 }
 
-export function LearnHome() {
+export function RelatedGuide({ slug }) {
   const { state } = useStore()
   const { saved, toggle } = useSavedArticles()
-  const [filter, setFilter] = useState('all')
+  const article = visibleLearnArticles(state).find(item => item.slug === slug)
+  return article
+    ? <ArticleCard article={article} compact eyebrow="Related guide" saved={saved} onToggle={toggle} />
+    : null
+}
+
+export function useLearnLibrary() {
+  const { state } = useStore()
+  const { saved, toggle } = useSavedArticles()
+  const visuals = useSavedVisuals()
   const articles = useMemo(() => visibleLearnArticles(state), [state])
+  const savedCount = visuals.savedLessons.length + visuals.saved.length + articles.filter(article => saved.includes(article.slug)).length
+  return { saved, toggle, visuals, articles, savedCount }
+}
+
+export function LearnHome() {
+  const { state } = useStore()
+  const navigate = useNavigate()
+  const { state: origin } = useLocation()
+  const { saved, toggle, visuals, articles, savedCount } = useLearnLibrary()
+  const [openVisual, setOpenVisual] = useState(null)
+  const [params, setParams] = useSearchParams()
   const recommended = useMemo(
     () => recommendedLearnSlugs(state.answers).map((slug) => LEARN_ARTICLE_BY_SLUG[slug]).filter((article) => article && articles.some((visible) => visible.slug === article.slug)),
     [articles, state.answers],
@@ -172,9 +198,10 @@ export function LearnHome() {
   const featured = LEARN_ARTICLE_BY_SLUG['period-101']
   const filters = [
     { id: 'all', label: 'All' },
+    { id: 'saved', label: `Saved${savedCount ? ` (${savedCount})` : ''}` },
     ...LEARN_CATEGORIES.map((item) => ({ id: item.id, label: item.title })),
-    { id: 'saved', label: `Saved${saved.length ? ` (${saved.length})` : ''}` },
   ]
+  const filter = filters.find(item => item.id === params.get('filter'))?.id ?? 'all'
   const filtered = filter === 'all'
     ? articles
     : filter === 'saved'
@@ -182,57 +209,14 @@ export function LearnHome() {
       : articles.filter((item) => item.category === filter)
 
   return (
-    <div className="screen screen--pad-bottom">
-      <TopBar title="Learn library" onBack={false} />
-      <Link to="/learn" className="wellbeing-back-link"><ArrowRight size={17} className="wellbeing-back-link__icon" /> Wellbeing tools</Link>
-      <p style={{ margin: '2px 0 18px', color: colors.textSecondary, fontSize: 14, lineHeight: 1.5 }}>
-        Clear health information for understanding changes and asking better questions.
-      </p>
-
-      {features.routeSummary && (
-        <Link to="/route/talk" className="learn-route-entry">
-          <ChatCircleText size={21} weight="duotone" />
-          <span><strong>Getting ready to talk to someone?</strong><small>Turn what you learned into questions for a visit.</small></span>
-          <ArrowRight size={18} />
-        </Link>
-      )}
-
-      {recommended.length > 0 && (
-        <section style={{ margin: '0 0 20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', gap: 12, marginBottom: 9 }}>
-            <div>
-              <p className="eyebrow" style={{ margin: '0 0 2px', color: colors.sage700 }}>For you</p>
-              <p style={{ margin: 0, color: colors.textSecondary, fontSize: 12 }}>Based on topics in your health background.</p>
-            </div>
-            <Link to="/me/health-background" state={{ from: 'learn' }} style={{ color: colors.plum700, fontSize: 11.5, fontWeight: 700, textDecoration: 'none' }}>Change</Link>
-          </div>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {recommended.map((article) => <ArticleCard key={article.slug} article={article} saved={saved} onToggle={toggle} compact />)}
-          </div>
-        </section>
-      )}
-
-      <Link to={`/learn/${featured.slug}`} style={{ display: 'block', flex: '0 0 auto', textDecoration: 'none', color: 'inherit' }}>
-        <section style={{
-          padding: 18,
-          borderRadius: 14,
-          background: colors.sage100,
-          border: `1px solid ${colors.sage400}`,
-          marginBottom: 18,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: colors.sage700, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-            <Sparkle size={16} weight="fill" /> Start here
-          </div>
-          <h2 style={{ margin: '10px 0 6px', color: colors.plum900, fontSize: 22 }}>{featured.title}</h2>
-          <p style={{ margin: 0, color: colors.textSecondary, fontSize: 14, lineHeight: 1.5 }}>{featured.summary}</p>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 14, color: colors.plum700, fontSize: 13, fontWeight: 700 }}>
-            Read the guide <ArrowRight size={16} />
-          </span>
-        </section>
-      </Link>
-
+    <div className="screen screen--pad-bottom screen--branded quick-guide">
+      <Masthead
+        title="Guide library"
+        onBack={() => origin?.fromTopic ? navigate(-1) : navigate('/learn', { replace: true })}
+        backLabel={origin?.fromTopic ? 'Back to topic' : 'Back to Wellbeing'}
+      />
       <div
-        aria-label="Learn topics"
+        role="group" aria-label="Learn topics"
         style={{
           display: 'flex',
           flex: '0 0 auto',
@@ -252,7 +236,7 @@ export function LearnHome() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setFilter(item.id)}
+              onClick={() => setParams(item.id === 'all' ? {} : { filter: item.id }, { replace: true, state: origin })}
               aria-pressed={selected}
               style={{
                 minHeight: 44,
@@ -272,6 +256,74 @@ export function LearnHome() {
           )
         })}
       </div>
+
+      {filter === 'all' && <>
+        <p style={{ margin: '2px 0 18px', color: colors.textSecondary, fontSize: 14, lineHeight: 1.5 }}>
+          Clear health information for understanding changes and asking better questions.
+        </p>
+
+        {features.routeSummary && (
+          <Link to="/route/talk" className="learn-route-entry">
+            <ChatCircleText size={21} weight="duotone" />
+            <span><strong>Getting ready to talk to someone?</strong><small>Turn what you learned into questions for a visit.</small></span>
+            <ArrowRight size={18} />
+          </Link>
+        )}
+
+        {recommended.length > 0 && (
+          <section style={{ margin: '0 0 20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', gap: 12, marginBottom: 9 }}>
+              <div>
+                <p className="eyebrow" style={{ margin: '0 0 2px', color: colors.sage700 }}>For you</p>
+                <p style={{ margin: 0, color: colors.textSecondary, fontSize: 12 }}>Based on topics in your health background.</p>
+              </div>
+              <Link to="/me/health-background" state={{ from: 'learn' }} style={{ color: colors.plum700, fontSize: 11.5, fontWeight: 700, textDecoration: 'none' }}>Change</Link>
+            </div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {recommended.map((article) => <ArticleCard key={article.slug} article={article} saved={saved} onToggle={toggle} compact />)}
+            </div>
+          </section>
+        )}
+
+        <Link to={`/learn/${featured.slug}`} style={{ display: 'block', flex: '0 0 auto', textDecoration: 'none', color: 'inherit' }}>
+          <section style={{
+            padding: 18,
+            borderRadius: 14,
+            background: colors.sage100,
+            border: `1px solid ${colors.sage400}`,
+            marginBottom: 18,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: colors.sage700, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              <Sparkle size={16} weight="fill" /> Start here
+            </div>
+            <h2 style={{ margin: '10px 0 6px', color: colors.plum900, fontSize: 22 }}>{featured.title}</h2>
+            <p style={{ margin: 0, color: colors.textSecondary, fontSize: 14, lineHeight: 1.5 }}>{featured.summary}</p>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 14, color: colors.plum700, fontSize: 13, fontWeight: 700 }}>
+              Read the guide <ArrowRight size={16} />
+            </span>
+          </section>
+        </Link>
+      </>}
+
+      {filter === 'saved' && (visuals.savedLessons.length > 0 || visuals.saved.length > 0) && (
+        <section className="saved-visuals" aria-label="Saved lessons and visuals">
+          {visuals.savedLessons.map(topic => (
+            <Link key={topic} to={`/learn/lesson/${topic}/read`} state={{ fromSaved: true }}>
+              <GuideIllustration topic={topic} />
+              <span><small>Lesson</small>{LESSONS[topic].title}</span>
+              <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          ))}
+          {visuals.saved.map(id => (
+            <button type="button" key={id} onClick={() => setOpenVisual(id)} aria-haspopup="dialog">
+              <GuideIllustration topic={GUIDE_SHEETS[id].topic ?? id} />
+              <span><small>{GUIDE_SHEETS[id].tips ? 'Quick tips' : 'Interactive'}</small>{GUIDE_SHEETS[id].shortcut}</span>
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          ))}
+        </section>
+      )}
+      {openVisual && <VisualSheet topic={openVisual} bookmarks={visuals} onClose={() => setOpenVisual(null)} />}
 
       {filter === 'all' ? (
         <div style={{ display: 'grid', gap: 24, marginTop: 8 }}>
@@ -301,11 +353,12 @@ export function LearnHome() {
         <div style={{ display: 'grid', gap: 12, marginTop: 8 }}>
           {filtered.map((item) => <ArticleCard key={item.slug} article={item} saved={saved} onToggle={toggle} />)}
         </div>
-      ) : (
+      ) : filter === 'saved' && savedCount ? null : (
         <div style={{ textAlign: 'center', padding: '48px 20px' }}>
           <MaisieLogo size={64} style={{ margin: '0 auto', opacity: 0.6 }} />
           <h2 style={{ margin: '12px 0 6px', fontSize: 18 }}>Nothing saved yet</h2>
-          <p style={{ margin: 0, color: colors.textMuted, fontSize: 14 }}>Use the bookmark button to keep a guide here.</p>
+          <p style={{ margin: 0, color: colors.textMuted, fontSize: 14 }}>Bookmark a lesson or guide to keep it here.</p>
+          <Link className="wellbeing-back-link" to="/learn/library" state={origin} replace>Browse all guides <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
       )}
     </div>

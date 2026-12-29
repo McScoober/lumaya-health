@@ -4,6 +4,17 @@ import { deriveBodySignals, groupBodySignals } from './bodySignals.js'
 
 const now = new Date('2026-10-27T12:00:00')
 
+test('unscored mixed days never add a neutral point to the mood trend', () => {
+  const { mood } = deriveBodySignals({
+    '2026-10-23': { mood: 'Mixed / not sure', vibeLabel: 'mixed' },
+    '2026-10-24': { mood: 'Mixed / not sure', symptoms: ['Mood changes'] },
+    '2026-10-25': { mood: 'Good', vibe: 4 },
+    '2026-10-26': { mood: 'Meh', vibe: 2 },
+  }, {}, { days: 8, today: now })
+  assert.equal(mood.logCount, 3)
+  assert.deepEqual(mood.trend, [4, 2])
+})
+
 test('body signals describe observations as check-ins and prioritize repeated changes', () => {
   const signals = deriveBodySignals({
     '2026-10-24': { checkinCompleted: true, energy: 2, mood: 'Okay' },

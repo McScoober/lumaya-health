@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useStore } from './state/store.jsx'
 import TabBar from './components/TabBar.jsx'
 import KeyboardViewport from './components/KeyboardViewport.jsx'
@@ -52,10 +52,37 @@ function RequireOnboarded({ children }) {
   return children
 }
 
+// Keep unsaved Home choices in memory while opening the full log or going back.
+// Leaving both screens or changing accounts discards the draft.
+function CheckInLayout() {
+  const [draft, setDraft] = useState(null)
+  return <Outlet context={{ draft, setDraft }} />
+}
+
+// Example choices and reading progress last only for this visit to Wellbeing.
+function WellbeingLayout() {
+  const sleepPlan = useState({ wake: '07:00', duration: 540, lead: 30 })
+  const lessons = useState({})
+  return <Outlet context={{ sleepPlan, lessons }} />
+}
+
+// Pass one requested observation to the note editor without putting health
+// information in the URL, browser history or persistent storage.
+function VisitLayout() {
+  const [pendingTopic, setPendingTopic] = useState(null)
+  return <Outlet context={{ pendingTopic, setPendingTopic }} />
+}
+
+const syncMessages = {
+  'device-error': 'Couldn’t save on this device. Check your storage and try again.',
+  offline: 'You’re offline. Keep this page open until your changes sync.',
+  blocked: 'This change couldn’t be saved. Try again or contact support if it continues.',
+  error: 'Changes haven’t synced yet. We’ll keep trying.',
+}
+
 function SyncNotice({ status, onRetry, aboveTabs }) {
-  if (!['offline', 'error', 'blocked'].includes(status.state)) return null
-  const offline = status.state === 'offline'
-  const blocked = status.state === 'blocked'
+  const message = syncMessages[status.state]
+  if (!message) return null
 
   return (
     <div
@@ -64,13 +91,7 @@ function SyncNotice({ status, onRetry, aboveTabs }) {
       aria-live="polite"
     >
       <CloudSlash size={20} weight="duotone" aria-hidden="true" />
-      <span className="sync-notice__message">
-        {offline
-          ? "You're offline. Changes will sync when you're connected."
-          : blocked
-            ? "This change couldn't be saved. Try again or contact support if it continues."
-            : "Changes haven't synced yet. We'll keep trying."}
-      </span>
+      <span className="sync-notice__message">{message}</span>
       <button type="button" className="sync-notice__retry" onClick={onRetry}>
         <ArrowClockwise size={16} weight="bold" aria-hidden="true" />
         Try again
@@ -83,7 +104,10 @@ import DailyLog from './screens/DailyLog.jsx'
 import Patterns from './screens/Patterns.jsx'
 
 import { LearnArticle, LearnCategory, LearnHome, LegacyLearnRedirect } from './screens/Learn.jsx'
-import { WellbeingHome, WellbeingTool } from './screens/Wellbeing.jsx'
+import { QuickGuide } from './screens/QuickGuides.jsx'
+import BodyLesson from './screens/BodyLesson.jsx'
+import TopicLibrary from './screens/TopicLibrary.jsx'
+import { WellbeingTool } from './screens/Wellbeing.jsx'
 import Profile from './screens/Profile.jsx'
 import HealthBackground from './screens/HealthBackground.jsx'
 import PilotConsent from './components/PilotConsent.jsx'
@@ -119,32 +143,41 @@ export default function App() {
           <Route path="/result" element={<Result />} />
 
           {/* New Maisie App Routes */}
-          <Route path="/home" element={<RequireOnboarded><Home /></RequireOnboarded>} />
+          <Route element={<RequireOnboarded><CheckInLayout key={state.accountId || 'guest'} /></RequireOnboarded>}>
+            <Route path="/home" element={<Home />} />
+            <Route path="/log" element={<DailyLog />} />
+          </Route>
           <Route path="/signals" element={<Navigate to="/patterns?tab=signals" replace />} />
           <Route path="/patterns" element={<RequireOnboarded><Patterns /></RequireOnboarded>} />
-          <Route path="/learn" element={<RequireOnboarded><WellbeingHome /></RequireOnboarded>} />
-          <Route path="/learn/library" element={<RequireOnboarded><LearnHome /></RequireOnboarded>} />
-          <Route path="/learn/tools/:tool" element={<RequireOnboarded><WellbeingTool /></RequireOnboarded>} />
-          <Route path="/learn/c/:category" element={<RequireOnboarded><LearnCategory /></RequireOnboarded>} />
-          <Route path="/learn/:slug" element={<RequireOnboarded><LearnArticle /></RequireOnboarded>} />
+          <Route element={<RequireOnboarded><WellbeingLayout key={state.accountId || 'guest'} /></RequireOnboarded>}>
+            <Route path="/learn" element={<TopicLibrary />} />
+            <Route path="/learn/lesson/:topic" element={<TopicLibrary />} />
+            <Route path="/learn/lesson/:topic/read" element={<BodyLesson />} />
+            <Route path="/learn/answers/:topic" element={<QuickGuide />} />
+            <Route path="/learn/library" element={<LearnHome />} />
+            <Route path="/learn/tools/:tool" element={<WellbeingTool />} />
+            <Route path="/learn/c/:category" element={<LearnCategory />} />
+            <Route path="/learn/:slug" element={<LearnArticle />} />
+          </Route>
           <Route path="/library" element={<Navigate to="/learn/library" replace />} />
           <Route path="/library/:slug" element={<RequireOnboarded><LegacyLearnRedirect /></RequireOnboarded>} />
           <Route path="/me" element={<RequireOnboarded><Profile /></RequireOnboarded>} />
           <Route path="/me/health-background" element={<RequireOnboarded><HealthBackground /></RequireOnboarded>} />
           <Route path="/profile" element={<Navigate to="/me" replace />} />
           <Route path="/route" element={<RequireOnboarded><RouteHome /></RequireOnboarded>} />
-          <Route path="/route/summary" element={<RequireOnboarded><RouteSummary /></RequireOnboarded>} />
+          <Route element={<RequireOnboarded><VisitLayout key={state.accountId || 'guest'} /></RequireOnboarded>}>
+            <Route path="/route/summary" element={<RouteSummary />} />
+            <Route path="/route/talk" element={<RouteTalk />} />
+          </Route>
           <Route path="/route/summary/export" element={<RequireOnboarded><RouteExport /></RequireOnboarded>} />
           <Route path="/route/summary/print" element={<RequireOnboarded><RouteExport /></RequireOnboarded>} />
-          <Route path="/route/talk" element={<RequireOnboarded><RouteTalk /></RequireOnboarded>} />
           <Route path="/route/talk/dismissed" element={<RequireOnboarded><RouteDismissed /></RequireOnboarded>} />
           <Route path="/route/care" element={<RequireOnboarded><RouteCare /></RequireOnboarded>} />
           <Route path="/route/care/urgent" element={<RequireOnboarded><RouteCare urgent /></RequireOnboarded>} />
-          <Route path="/support" element={<Navigate to="/me" replace />} />
+          <Route path="/support" element={<Navigate to={features.routeSummary ? '/route' : '/me'} replace />} />
           <Route path="/dashboard" element={<Navigate to="/me" replace />} />
           
           {/* Ongoing app - existing but might need refactoring */}
-          <Route path="/log" element={<RequireOnboarded><DailyLog /></RequireOnboarded>} />
           <Route path="/daily" element={<Navigate to="/log" replace />} />
           <Route path="/tip/:phase" element={<RequireOnboarded><PhaseTip /></RequireOnboarded>} />
           <Route path="/advisor" element={features.routeSummary ? <Navigate to="/route/talk" replace /> : <RequireOnboarded><Advisor /></RequireOnboarded>} />

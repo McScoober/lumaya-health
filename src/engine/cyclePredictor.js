@@ -118,14 +118,13 @@ export function observedPeriodForDate(periodLogs = {}, date = new Date()) {
   const key = dateKeyLocal(date)
   if (periodLogs[key]?.period !== true) return null
 
-  let start = startOfDay(date)
-  while (periodLogs[dateKeyLocal(addDays(start, -1))]?.period === true) {
-    start = addDays(start, -1)
-  }
-
+  const days = periodGroups(periodLogs).find(group => group.includes(key))
+  const startKey = days[0]
+  const dayOfPeriod = diffDays(date, parseDateLocal(startKey)) + 1
+  const loggedDays = days.indexOf(key) + 1
   return {
-    startKey: dateKeyLocal(start),
-    dayOfPeriod: diffDays(date, start) + 1,
+    startKey, dayOfPeriod,
+    ...(loggedDays < dayOfPeriod && { loggedDays }),
   }
 }
 
@@ -140,6 +139,7 @@ export function phaseForDateWithObservations(model, periodLogs = {}, date = new 
     observed: true,
     dayOfPeriod: observedPeriod.dayOfPeriod,
     observedPeriodStart: observedPeriod.startKey,
+    loggedPeriodDays: observedPeriod.loggedDays,
   }
 }
 
@@ -170,16 +170,27 @@ export function isInPeriodWindow(model, date = new Date()) {
   return diffDays(date, p.windowStart) >= 0 && diffDays(date, p.windowEnd) <= 0
 }
 
+// UX prompt threshold, not a rule about what counts as a typical cycle.
+// Only an explicit answer links recorded days on opposite sides of a gap.
+export const NEARBY_PERIOD_DAYS = 14
+
+export function periodGroups(periodLogs = {}, joinContinuations = true) {
+  const groups = []
+  const keys = Object.keys(periodLogs).filter(key => periodLogs[key]?.period === true).sort()
+  for (const key of keys) {
+    const previous = groups.at(-1)
+    const gap = previous && diffDays(parseDateLocal(key), parseDateLocal(previous.at(-1)))
+    if (gap === 1 || (joinContinuations && gap > 1 && gap <= NEARBY_PERIOD_DAYS &&
+        periodLogs[key].status === 'continued')) previous.push(key)
+    else groups.push([key])
+  }
+  return groups
+}
+
 export function periodStartKeys(periodLogs = {}) {
-  const periodKeys = Object.entries(periodLogs)
-    .filter(([, log]) => log?.period === true)
-    .map(([key]) => key)
-    .sort()
-
-  if (periodKeys.length === 0) return []
-
-  const periodSet = new Set(periodKeys)
-  return periodKeys.filter((key) => !periodSet.has(dateKeyLocal(addDays(parseDateLocal(key), -1))))
+  // A continuation at a page boundary is not evidence of a new start.
+  return periodGroups(periodLogs).map(group => group[0])
+    .filter(key => periodLogs[key].status !== 'continued')
 }
 
 export function fullCycleCount(periodLogs = {}) {

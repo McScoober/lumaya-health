@@ -72,15 +72,13 @@ export default function Welcome() {
   }
 
   return (
-    <div className="screen center" style={{ justifyContent: 'center', alignItems: 'center' }}>
-      <div className="spacer" />
-      <div style={{ display: 'grid', placeItems: 'center' }}>
+    <div className="screen center screen--branded welcome-screen">
+      <header className="welcome-hero">
         <MaisieLogo variant="wordmark" width={280} />
-      </div>
-      <p className="welcome-intro">Track periods and symptoms, notice patterns, and prepare for conversations about your health.</p>
-      <div className="spacer" />
+        <p className="welcome-intro">Track periods and symptoms, notice patterns, and prepare for conversations about your health.</p>
+      </header>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24, width: '100%', maxWidth: 380 }}>
+      <div className="welcome-actions">
         <Button className="btn--primary btn--block" onClick={() => {
           if (!state.onboarded) void recordPilotMetric('onboarding_started')
           navigate(state.onboarded ? '/home' : '/age')

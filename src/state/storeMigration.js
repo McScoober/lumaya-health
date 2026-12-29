@@ -65,18 +65,28 @@ function trackingModules(source = {}, profile = {}) {
   }
 }
 
+const LEGACY_RELIEF = { Helped: 'full', 'Helped a little': 'partial', 'Did not help': 'none' }
+
+// Older check-ins asked whether anything helped, including heat or rest.
+// Only use that answer for medication if the person recorded taking it.
+export function medicineFromLog(log) {
+  const triedMedicine = Array.isArray(log.reliefAttempted) && log.reliefAttempted.includes('Pain medicine')
+  const medicineTaken = log.medicineTaken ?? (triedMedicine ? true : null)
+  const medicineRelief = medicineTaken
+    ? log.medicineRelief || (triedMedicine && LEGACY_RELIEF[log.reliefReceived]) || ''
+    : ''
+  return { medicineTaken, medicineRelief }
+}
+
 function migrateDailyLogs(dailyLogs, fromVersion) {
   return Object.fromEntries(Object.entries(object(dailyLogs)).map(([date, value]) => {
     const log = { ...object(value) }
     if (fromVersion < 3 && log.painNrs === undefined && typeof log.pain === 'number') {
       log.painNrs = Math.max(0, Math.min(10, log.pain * 2))
     }
-    if (log.medicineTaken === undefined && Array.isArray(log.reliefAttempted)) {
-      log.medicineTaken = log.reliefAttempted.includes('Pain medicine') || undefined
-    }
-    if (log.medicineRelief === undefined && log.reliefReceived) {
-      log.medicineRelief = { Helped: 'full', 'Helped a little': 'partial', 'Did not help': 'none' }[log.reliefReceived]
-    }
+    const { medicineTaken, medicineRelief } = medicineFromLog(log)
+    if (medicineTaken !== null) log.medicineTaken = medicineTaken
+    if (medicineRelief) log.medicineRelief = medicineRelief
     return [date, log]
   }))
 }

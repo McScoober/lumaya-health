@@ -1,9 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { summarizeDoctorLogs } from './doctorSummary.js'
+import { summarizeDoctorLogs, visitSummaryText } from './doctorSummary.js'
+import { DEFAULT_ROUTE_PREFERENCES } from '../lib/routePreferences.js'
 import { scoreCheckIn } from './scoring.js'
 
 const now = new Date(2026, 8, 30)
+test('the visit preview and copy use the same name and section choices as Route', () => {
+  const state = { identity: { name: 'Taylor Example' }, result: { cycleLength: 31 },
+    dailyLogs: { '2026-09-29': { pain: 8, symptoms: ['Cramps', 'Mood changes', 'Bloating'] } } }
+  const report = (nameMode, sections = {}) => visitSummaryText({
+    ...state, routePreferences: { nameMode, exportSections: { ...DEFAULT_ROUTE_PREFERENCES.exportSections, ...sections } },
+  }, [{ category: 'Pain', note: 'Sensitive note' }], now)
+  assert.match(report('first'), /Prepared for Taylor\n/)
+  assert.doesNotMatch(report('first'), /Example/)
+  assert.match(report('initials'), /Prepared for T\n/)
+  const restricted = report('none', { pain: false, mood: false, cycles: false })
+  assert.doesNotMatch(restricted, /Taylor|Example|Prepared for|Cramps|Mood changes|pain|Sensitive note|31 days/i)
+  assert.match(restricted, /Bloating/)
+  assert.doesNotMatch(report('none', { symptoms: false }), /Bloating/)
+})
 test('missing pain differs from explicit zero', () => {
   assert.equal(summarizeDoctorLogs({ '2026-09-30': { mood: 'Okay' } }, now).worstPain, null)
   assert.equal(summarizeDoctorLogs({ '2026-09-30': { pain: 0 } }, now).worstPain, 0)
