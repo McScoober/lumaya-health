@@ -1131,17 +1131,20 @@
   margin-top: 18px;
 }
 .support-care__guide {
-  --care-art: url('../assets/support-hands.webp');
   display: grid;
   justify-items: start;
   align-content: center;
   gap: 7px;
   padding: 17px 18px;
-  color: #442238;
-  background: #e1d6fa var(--care-art) 6% center / cover no-repeat;
+  color: #f5e6ee;
+  background:
+    url('../assets/support-hands-transparent.webp') 6% center / cover no-repeat,
+    linear-gradient(transparent 6%, #351f35 92%),
+    linear-gradient(90deg, #4d2f4a, #5b3754) #351f35;
 }
+.support-care__guide:focus-visible { outline-color: white; }
 .support-care__guide strong {
-  color: var(--plum-900);
+  color: white;
   font: 600 clamp(22px, 6.6vw, 29px)/1.06 var(--font-head);
   letter-spacing: -.035em;
 }
@@ -1165,8 +1168,8 @@
   margin-top: 4px;
   padding-inline: 12px;
   border-radius: 11px;
-  color: white;
-  background: #1c4936;
+  color: var(--plum-900);
+  background: #f8d9e5;
 }
 .support-care__nurse { padding: 16px 17px 17px; border-top: 1px solid #40644e21; }
 .support-care__heading {
@@ -1188,7 +1191,7 @@
   border: 1px solid #40644e36;
 }
 .support-actions a:active, .support-care__links a:active { background: var(--lavender-50); }
-.support-care__guide:active .support-care__cta { background: #244638; }
+.support-care__guide:active .support-care__cta { background: #f2bfd0; }
 @media (max-width: 389px) {
   .support-actions { --tile: 42px; --inset: 13px; --gap: 10px; }
   .support-actions a { min-height: 84px; }
@@ -1211,9 +1214,8 @@
 @media (min-width: 768px) {
   .support-care__guide {
     padding: 27px 30px;
-    background:
-      linear-gradient(90deg, #e1d6fa 38%, transparent 56%),
-      #e1d6fa var(--care-art) right center / auto 100% no-repeat;
+    background-position: right center;
+    background-size: auto 100%;
   }
   .support-care__guide > span:first-of-type { max-width: 18ch; }
 }
