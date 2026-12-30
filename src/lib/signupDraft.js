@@ -1,3 +1,5 @@
+import { recordedPeriodLogs } from './trackerRecords.js'
+
 const SIGNUP_DRAFT_KEY = 'maisie.pendingSignup.v1'
 const SIGNUP_DRAFT_TTL_MS = 60 * 60 * 1000
 
@@ -13,7 +15,7 @@ function draftState(state) {
     profile: state.profile,
     answers: state.answers,
     dailyLogs: state.dailyLogs,
-    periodLogs: state.periodLogs,
+    periodLogs: recordedPeriodLogs(state.periodLogs),
     progressiveQIndex: state.progressiveQIndex,
     streak: state.streak,
     lastCheckinDate: state.lastCheckinDate,

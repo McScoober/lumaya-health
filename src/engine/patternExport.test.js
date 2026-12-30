@@ -5,6 +5,7 @@ import { visitSummaryText } from './doctorSummary.js'
 import { buildPatternExport, patternExportText } from './patternExport.js'
 import { buildRouteSummary } from './routeSummary.js'
 import { PATTERN_OBSERVATION_META } from './patternInsights.js'
+import { evaluateRules } from './rules/evaluate.js'
 
 const now = new Date('2026-12-15T12:00:00')
 const identity = { name: 'Avery Example' }
@@ -29,6 +30,27 @@ function render(exportSections, includeNote = false) {
   const report = buildPatternExport(summary, identity, { ...preferences, exportSections }, includeNote)
   return [JSON.stringify(report), patternExportText(report)]
 }
+
+test('tentative dates do not change screening, visit statistics or report output', () => {
+  const recorded = {
+    '2026-11-13': { period: true, status: 'confirmed' },
+    '2026-12-13': { period: true, status: 'confirmed', flow: 'light' },
+  }
+  const withSuggestions = { ...recorded,
+    '2026-11-14': { period: false, status: 'possible', estimatedFrom: '2026-11-13' },
+    '2026-12-14': { period: false, status: 'possible', estimatedFrom: '2026-12-13' },
+  }
+  function reportFor(periodLogs) {
+    const result = evaluateRules({ today: now, dailyLogs, periodLogs })
+    const reportSummary = buildRouteSummary({ dailyLogs, periodLogs, result, now, window: 'all' })
+    const report = buildPatternExport(reportSummary, identity, DEFAULT_ROUTE_PREFERENCES)
+    return { result, reportSummary, report, text: patternExportText(report) }
+  }
+  const actual = reportFor(withSuggestions)
+  assert.deepEqual(actual, reportFor(recorded))
+  assert.equal(actual.reportSummary.metrics.bleedingDays, 2)
+  assert.equal(actual.reportSummary.loggedDays, 1)
+})
 
 test('all sections off with saved topics and a note exposes nothing on either export path', () => {
   const disabled = { ...none, futureSetting: true, pain: 'false' }

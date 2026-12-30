@@ -3,6 +3,7 @@ import { ArrowUUpLeft, CaretDown, CaretLeft, CaretRight, Drop, PencilSimple, Smi
 import { useStore } from '../state/store.jsx'
 import { saveLabel } from '../lib/saveStatus.js'
 import { dateKeyLocal } from '../engine/cyclePredictor.js'
+import { periodDate } from '../engine/cycleHistory.js'
 import { calendarCell, calendarDate, calendarMonthBounds, monthSelection, monthStart, swipeDirection } from '../lib/calendar.js'
 import { initialHistoryStart, monthCacheKey } from '../lib/historyWindow.js'
 import { ENERGY_OPTIONS, moodFromLog } from '../lib/dailyMood.js'
@@ -108,7 +109,9 @@ function DaySummary({ cell, position, onCheckin, onPeriod, disabled, rough }) {
             : future && <span>{predicted ? startLabel : 'Upcoming'}</span>}
         </div>
         {brief.length > 0 ? <p>{brief.slice(0, 3).join(' · ')}</p> : logged && <p>Check-in</p>}
-        {possible && <p>Possible period day</p>}
+        {possible && <p>{cell.estimatedFrom
+          ? `This may be part of the period you logged on ${periodDate(cell.estimatedFrom)}.`
+          : 'Possible period day. You haven’t confirmed it yet.'}</p>}
         {isToday && predicted && <p>{startLabel}</p>}
       </div>
       {more.length > 0 && <details><summary>More details</summary><p>{more.join(' · ')}</p></details>}
@@ -157,7 +160,7 @@ export default function CycleCalendar({ today, selected, position, onSelect, onC
   const changeMonth = target => {
     if (target < earliest || target > latest) return
     if (draft) setEditMonth(target)
-    else onSelect(monthSelection(selected.key, target, today, forecast))
+    else onSelect(monthSelection(selected.key, target, today, forecast, state))
   }
   const step = delta => changeMonth(monthStart(month, delta))
   const cells = Array.from({ length: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() }, (_, i) =>
@@ -240,11 +243,12 @@ export default function CycleCalendar({ today, selected, position, onSelect, onC
           {Array.from({ length: month.getDay() }, (_, i) => <span aria-hidden="true" key={'blank' + i} />)}
           {cells.map(cell => {
             const period = draft?.[cell.key] ?? cell.recorded
-            const dotted = !draft && (cell.possible || cell.predicted)
+            const possible = cell.possible && !period
+            const dotted = possible || (!draft && cell.predicted)
             return <button type="button" key={cell.key}
               data-estimate={draft ? undefined : cell.estimateNumber}
               style={draft ? undefined : estimateStyle(cell.estimateNumber, total)}
-              className={['cal__date', period && 'is-period', dotted && 'is-estimate', cell.logged && 'has-entry',
+              className={['cal__date', period && 'is-period', dotted && 'is-estimate', possible && 'is-possible', cell.logged && 'has-entry',
                 draft && cell.key in draft && 'is-changed'].filter(Boolean).join(' ')}
               aria-label={[fullDate(cell.date), period && (draft ? 'Period day' : 'Period recorded'),
                 dotted && (cell.possible ? 'Possible period day' : cell.estimateNumber > 1 ? `${estimateLabel} ${cell.estimateNumber} of ${total}, less certain` : estimateLabel), cell.logged && 'Check-in'].filter(Boolean).join(', ')}
@@ -258,7 +262,8 @@ export default function CycleCalendar({ today, selected, position, onSelect, onC
         </div>
         {!draft && <div className="calendar-key">
           <span><i className="key-period" />Period</span>
-          {cells.some(c => c.possible || c.predicted) && <span><i className="key-estimate" style={estimateStyle(visibleEstimate?.number, total)} />{cells.some(c => c.possible) ? 'Estimated' : estimateLabel}</span>}
+          {cells.some(c => c.possible) && <span><i className="key-estimate key-possible" />Possible day</span>}
+          {cells.some(c => c.predicted) && <span><i className="key-estimate" style={estimateStyle(visibleEstimate?.number, total)} />{estimateLabel}</span>}
           <span><i className="key-entry" />Check-in</span>
         </div>}
         {draft ? <section className="calendar-inspector cal-draft">
@@ -281,7 +286,7 @@ export default function CycleCalendar({ today, selected, position, onSelect, onC
         onReview={() => cycleHistory.current ? setShowHistory(true) : openDate(today, true)} />}
       {showHistory && <CycleHistorySheet history={cycleHistory} reviewing
         onClose={() => setShowHistory(false)} onOpenCalendar={openDate} />}
-      {showPeriod && <PeriodDaySheet dateKey={selected.key} onClose={() => setShowPeriod(false)} onSave={() => setShowPeriod(false)} />}
+      {showPeriod && !selected.future && <PeriodDaySheet dateKey={selected.key} onClose={() => setShowPeriod(false)} onSave={() => setShowPeriod(false)} />}
     </>
   )
 }

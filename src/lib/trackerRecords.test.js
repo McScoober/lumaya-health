@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clearLegacyHealthStorage, diffRecords, trackerRecords } from './trackerRecords.js'
+import { clearLegacyHealthStorage, diffRecords, recordedPeriodLogs, trackerRecords } from './trackerRecords.js'
 import { fullCycleCount } from '../engine/cyclePredictor.js'
 
 test('only edited days are sent; explicit zero and absent pain remain distinct', () => {
@@ -15,6 +15,22 @@ test('estimates and computed flags never enter the save payload', () => {
   } })
   assert.equal(record.result, undefined)
   assert.deepEqual(Object.keys(record.periodLogs), ['2026-09-01'])
+})
+test('history, downloads and sync keep explicit period answers and omit tentative dates', () => {
+  const logs = {
+    '2026-09-01': { period: true, status: 'confirmed', flow: 'medium' },
+    '2026-09-02': { period: false, periodStart: false, status: 'possible', source: 'estimated', estimatedFrom: '2026-09-01' },
+    '2026-09-03': { period: false, status: 'not_period', estimatedFrom: '2026-09-01' },
+    '2026-09-04': { period: false },
+  }
+  const records = recordedPeriodLogs(logs)
+  assert.deepEqual(records, {
+    '2026-09-01': { period: true, status: 'confirmed', flow: 'medium' },
+    '2026-09-03': { period: false, status: 'not_period' },
+    '2026-09-04': { period: false },
+  })
+  assert.equal(logs['2026-09-03'].estimatedFrom, '2026-09-01')
+  assert.deepEqual(diffRecords(trackerRecords({ periodLogs: records }), trackerRecords({ periodLogs: logs })), {})
 })
 test('removed observations are explicit deletes', () => {
   const before = trackerRecords({ dailyLogs: { '2026-09-01': { pain: 7 } } })

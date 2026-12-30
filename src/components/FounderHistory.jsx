@@ -4,6 +4,7 @@ import { useStore } from '../state/store.jsx'
 import { supabase } from '../lib/supabase.js'
 import { accountCanUseFounderProfiles } from '../lib/founderTestAccess.js'
 import { loadedFounderProfile } from '../lib/founderHistory.js'
+import { recordedPeriodLogs } from '../lib/trackerRecords.js'
 import { DEEP_QUESTIONS } from '../data/questions.js'
 
 const questionLabels = Object.fromEntries(DEEP_QUESTIONS.filter(q => q.text).map(q => [q.key, q.text]))
@@ -71,7 +72,7 @@ export default function FounderHistory() {
       {['saving', 'offline', 'blocked', 'error'].includes(syncStatus.state) && <p role="status">Check the app’s save status before relying on these entries being saved to your account.</p>}
       <section><h3>What this scenario is designed to show</h3><p>{profile.expected}</p></section>
       <section><h3>Saved setup answers</h3><Records data={state.answers} questions /></section>
-      <Days title="Period days" logs={state.periodLogs} />
+      <Days title="Period entries" logs={recordedPeriodLogs(state.periodLogs)} />
       <Days title="Daily check-ins" logs={state.dailyLogs} />
     </div>
   </details>

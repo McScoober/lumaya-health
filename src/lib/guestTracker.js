@@ -1,5 +1,6 @@
 import { clearLegacyRoutePreferences, hasLegacyRoutePreferences, readRoutePreferences } from './routePreferences.js'
 import { migrateStoreV3 } from '../state/storeMigration.js'
+import { recordedPeriodLogs } from './trackerRecords.js'
 
 const GUEST_TRACKER_KEY = 'maisie.guestTracker.v3'
 const LEGACY_GUEST_TRACKER_KEYS = ['maisie.guestTracker.v2', 'maisie.guestTracker.v1']
@@ -13,7 +14,7 @@ function guestSnapshot(state) {
     profile: state.profile,
     answers: state.answers,
     dailyLogs: state.dailyLogs,
-    periodLogs: state.periodLogs,
+    periodLogs: recordedPeriodLogs(state.periodLogs),
     progressiveQIndex: state.progressiveQIndex,
     streak: state.streak,
     lastCheckinDate: state.lastCheckinDate,

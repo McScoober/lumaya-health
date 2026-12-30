@@ -46,3 +46,13 @@ test('expired and cleared signup drafts cannot be restored', () => {
   clearSignupDraft(storage)
   assert.equal(readSignupDraft(storage, 'teen@example.com', 2000), null)
 })
+
+test('signup carries the recorded start without the days suggested from it', () => {
+  const storage = memoryStorage()
+  const start = { period: true, periodStart: true, status: 'confirmed' }
+  saveSignupDraft(storage, { ...onboardedState, periodLogs: {
+    '2026-12-29': start,
+    '2026-12-30': { period: false, status: 'possible', estimatedFrom: '2026-12-29' },
+  } }, 'teen@example.com')
+  assert.deepEqual(readSignupDraft(storage, 'teen@example.com').periodLogs, { '2026-12-29': start })
+})

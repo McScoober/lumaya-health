@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarDots,
   CaretDown,
+  CaretRight,
   ChatCircleText,
   Check,
   ClipboardText,
@@ -12,10 +13,10 @@ import {
   FirstAid,
   Heartbeat,
   NotePencil,
+  Phone,
   Plus,
   ShareNetwork,
   ShieldCheck,
-  Stethoscope,
   WarningCircle,
   Users,
   X,
@@ -67,16 +68,38 @@ function useRoutePreferences() {
   return [preferences, update]
 }
 
-const ROUTE_OPTIONS = [
-  { to: '/route/summary?view=symptoms', Icon: Heartbeat, title: 'Understand my symptoms', detail: 'See what you logged and when.' },
-  { to: '/route/talk', Icon: ChatCircleText, title: 'Get ready for an appointment', detail: 'Make a note to read or show at your visit.' },
-  { to: '/route/care', Icon: Stethoscope, title: 'Find care in Ontario', detail: 'Compare care options and see who to contact. Maisie doesn’t book appointments.' },
+const SUPPORT_ACTIONS = [
+  { to: '/route/summary?view=symptoms', Icon: Heartbeat, title: 'Review my symptoms', caption: 'See what I logged and when', detail: 'Review symptoms and dates from your check-ins.' },
+  { to: '/route/talk', Icon: NotePencil, title: 'Make a visit note', caption: 'Choose what to say or show', detail: 'Get ready for an appointment with a note to read or show at your visit.' },
 ]
+
+function SupportCareCard() {
+  return (
+    <section className="support-care" aria-label="Ontario care">
+      <Link className="support-care__guide" to="/route/care">
+        <strong>Find care <br />in Ontario</strong>
+        <span>Clinics, doctors and youth services</span>
+        <span className="support-care__cta">See guides <ArrowRight size={18} weight="bold" aria-hidden="true" /></span>
+      </Link>
+      <div className="support-care__nurse">
+        <div className="support-care__heading">
+          <strong>Talk to a nurse</strong>
+          <small>Health811 · Free, 24/7</small>
+        </div>
+        <div className="support-care__links">
+          <a href="tel:811"><Phone size={19} aria-hidden="true" /> Call 811</a>
+          <a href="https://health811.ontario.ca/static/guest/chat-online" target="_blank" rel="noreferrer" aria-label="Chat online with Health811 (opens in a new tab)">
+            <ChatCircleText size={19} aria-hidden="true" /> Chat online
+          </a>
+        </div>
+      </div>
+    </section>
+  )
+}
 
 export function RouteHome() {
   if (!features.routeSummary) return <Navigate to="/home" replace />
   const careReady = features.routeCare && features.routeWho
-  const options = ROUTE_OPTIONS.filter(({ to }) => to !== '/route/care' || careReady)
   const urgentReady = features.routeCareReviewed && ROUTE_CARE_REVIEW.clinicalReview === 'complete' && ROUTE_CARE_REVIEW.legalReview === 'complete'
   return (
     <div className="screen screen--pad-bottom screen--branded route-screen">
@@ -84,21 +107,23 @@ export function RouteHome() {
         title="Support"
         right={
           <InfoButton help title="How Support works">
-            {options.map(({ to, title, detail }) => (
+            {SUPPORT_ACTIONS.map(({ to, title, detail }) => (
               <div key={to}><h3>{title}</h3><p>{detail}</p></div>
             ))}
+            {careReady && <div><h3>Find care in Ontario</h3><p>Compare care options or contact a nurse through Health811. Maisie doesn’t book appointments.</p></div>}
           </InfoButton>
         }
       />
-      <div className="route-card-list">
-        {options.map(({ to, Icon, title }) => (
-          <Link key={to} to={to} className="route-card">
-            <span className="route-card__icon" aria-hidden="true"><Icon size={24} weight="duotone" /></span>
-            <strong>{title}</strong>
-            <ArrowRight className="route-card__arrow" size={20} aria-hidden="true" />
+      <div className="support-actions">
+        {SUPPORT_ACTIONS.map(({ to, Icon, title, caption }) => (
+          <Link key={to} to={to}>
+            <span className="support-actions__icon" aria-hidden="true"><Icon size={32} weight="duotone" /></span>
+            <span className="support-actions__copy"><strong>{title}</strong><small>{caption}</small></span>
+            <CaretRight size={17} weight="bold" aria-hidden="true" />
           </Link>
         ))}
       </div>
+      {careReady && <SupportCareCard />}
       {urgentReady && <Link className="route-urgent-link" to="/route/care/urgent"><FirstAid size={18} /> Need care now?</Link>}
       <p className="route-disclaimer">Maisie can’t diagnose conditions or replace medical care.</p>
     </div>

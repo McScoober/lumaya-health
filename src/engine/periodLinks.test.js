@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { periodLinkForDate, applyPeriodLinks } from './periodLinks.js'
+import { periodLinkForDate, suggestedPeriodLink, applyPeriodLinks } from './periodLinks.js'
 import { periodGroups, observedPeriodForDate, dateKeyLocal } from './cyclePredictor.js'
 import { recordedCycleHistory } from './cycleHistory.js'
 import { buildPeriodForecast, isInForecastRange } from './periodForecast.js'
@@ -12,6 +12,20 @@ const starts = ['2026-09-09', '2026-10-09', '2026-11-08', '2026-12-08']
 const logs = Object.fromEntries(starts.map(key => [key, day]))
 const today = new Date('2026-12-18T12:00:00')
 const forecastFor = (dates, options) => buildPeriodForecast({ today, additionalStartDates: dates, ...options })
+
+test('only a suggested day separated from its logged start needs a continuation choice', () => {
+  const maybe = { status: 'possible', period: false, estimatedFrom: '2026-12-08' }
+  const pending = { ...logs, '2026-12-09': maybe, '2026-12-10': maybe }
+  assert.equal(suggestedPeriodLink(pending, '2026-12-09'), null)
+  assert.equal(suggestedPeriodLink(pending, '2026-12-11'), null)
+  assert.equal(suggestedPeriodLink({ '2026-12-10': maybe }, '2026-12-10'), null)
+  assert.deepEqual(suggestedPeriodLink(pending, '2026-12-10'), { previous: '2026-12-08', linked: true })
+  const selected = { ...pending, '2026-12-10': day }
+  const linked = applyPeriodLinks(pending, selected, { '2026-12-10': 'same' })
+  assert.deepEqual(periodGroups(linked).at(-1), ['2026-12-08', '2026-12-10'])
+  assert.equal(linked['2026-12-09'].period, false)
+  assert.deepEqual(periodGroups(applyPeriodLinks(pending, selected, { '2026-12-10': 'new' })).at(-1), ['2026-12-10'])
+})
 
 test('six months of planning cross December, widen, and never become a logged start or a reminder range', () => {
   const forecast = forecastFor(starts)

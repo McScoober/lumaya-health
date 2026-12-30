@@ -1,5 +1,15 @@
 import { synchronizedPreferences } from '../state/storeMigration.js'
 
+// Suggestions are rebuilt from recorded dates. Keep explicit "No" answers.
+export function recordedPeriodLogs(periodLogs) {
+  return Object.fromEntries(Object.entries(periodLogs || {})
+    .filter(([, log]) => log && log.status !== 'possible')
+    .map(([date, log]) => {
+      const { estimatedFrom, ...actual } = log
+      return [date, actual]
+    }))
+}
+
 // Derived scores never enter the observation payload sent to the server.
 export function trackerRecords(state) {
   return {
@@ -10,12 +20,7 @@ export function trackerRecords(state) {
       const { painNrs, ...observation } = log
       return [date, observation]
     })),
-    periodLogs: Object.fromEntries(Object.entries(state.periodLogs || {})
-      .filter(([, log]) => log.status !== 'possible')
-      .map(([date, log]) => {
-        const { estimatedFrom, ...actual } = log
-        return [date, actual]
-      })),
+    periodLogs: recordedPeriodLogs(state.periodLogs),
     answers: Object.fromEntries(Object.entries(state.answers || {}).filter(([, value]) => value !== undefined && value !== null)),
     settings: {
       onboarded: !!state.onboarded,

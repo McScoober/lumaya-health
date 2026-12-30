@@ -5,7 +5,7 @@ import { dateKeyLocal } from '../engine/cyclePredictor.js'
 import { periodDate } from '../engine/cycleHistory.js'
 import { FLOW_OPTIONS } from '../lib/trackingPreferences.js'
 import { Chip } from './ui.jsx'
-import { periodLinkForDate } from '../engine/periodLinks.js'
+import usePeriodLinkChoice from './usePeriodLinkChoice.jsx'
 import BottomSheet from './BottomSheet.jsx'
 
 export default function PeriodDaySheet({ dateKey, onClose, onSave }) {
@@ -16,15 +16,11 @@ export default function PeriodDaySheet({ dateKey, onClose, onSave }) {
   const [period, setPeriod] = useState(recorded ? true : day?.status === 'not_period' ? false : null)
   const [flow, setFlow] = useState(day?.flow || '')
   const isToday = dateKey === today
-  const [linkEdit, setLinkEdit] = useState(null)
-  const link = period === true ? periodLinkForDate(state.periodLogs, dateKey) : null
-  const edited = link && linkEdit?.dateKey === dateKey && linkEdit.previous === link.previous
-  const linked = edited ? linkEdit.linked : link?.linked
+  const { periodChoices, linkControl } = usePeriodLinkChoice(state.periodLogs, dateKey, period)
   const canSave = period !== null && dateKey <= today
 
   function save() {
     if (!canSave) return
-    const periodChoices = edited && linked !== link.linked ? { [dateKey]: linked ? 'same' : 'new' } : undefined
     dispatch({ type: 'UPDATE_PERIOD_STATUS', dateKey, period, periodChoices, periodPromptAnswered: true, flow: period ? flow : '' })
     onSave()
   }
@@ -52,13 +48,7 @@ export default function PeriodDaySheet({ dateKey, onClose, onSave }) {
           </div>
         </fieldset>
       )}
-      {link && (
-        <label className="profile-toggle-row period-link">
-          <strong>Same period as {periodDate(link.previous)}</strong>
-          <button type="button" className="profile-switch" role="switch" aria-checked={linked}
-            onClick={() => setLinkEdit({ dateKey, previous: link.previous, linked: !linked })}><span /></button>
-        </label>
-      )}
+      {linkControl}
       {recorded && period === false && <p className="cycle-note">Saving removes this period day and its flow. Your check-in stays saved.</p>}
       <div className="bottom-sheet__actions">
         <button type="button" className="btn btn--soft" onClick={onClose}>Cancel</button>

@@ -1,8 +1,8 @@
 // In-memory tracker state. Signed-in observations are saved through authenticated RPCs.
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { addDays, buildCycleModel, dateKeyLocal, diffDays, periodGroups, periodStartKeys } from '../engine/cyclePredictor.js'
+import { addDays, buildCycleModel, dateKeyLocal, periodStartKeys } from '../engine/cyclePredictor.js'
 import { applyPeriodLinks } from '../engine/periodLinks.js'
-import { buildPeriodForecast } from '../engine/periodForecast.js'
+import { buildPeriodForecast, isConfirmedNonPeriodDay } from '../engine/periodForecast.js'
 import { recordedCycleHistory } from '../engine/cycleHistory.js'
 import { cyclePosition } from '../engine/cyclePosition.js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js'
@@ -116,103 +116,86 @@ function parseCheckinDate(value) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-function seedPeriodLogsFromAnswers(periodLogs, answers) {
-  const lastStart = parseCheckinDate(answers.lastStart)
-  const lastEnd = parseCheckinDate(answers.lastEnd)
-  const prevStart = parseCheckinDate(answers.prevStart)
-  const next = { ...periodLogs }
-
-  function seedRange(start, span, source) {
-    if (!start) return
-    for (let i = 0; i <= span; i++) {
-      const key = dateKeyLocal(addDays(start, i))
-      const existing = next[key] || {}
-      const existingSource = String(existing.source || '')
-      next[key] = {
-        ...existing,
-        period: true,
-        periodStart: existing.periodStart === true || i === 0,
-        status: 'confirmed',
-        source: existingSource && !existingSource.startsWith('onboarding') ? existing.source : source,
-      }
-    }
-  }
-
-  if (!lastStart) return periodLogs
-
-  const safeLastEnd = lastEnd && diffDays(lastEnd, lastStart) >= 0 ? lastEnd : lastStart
-  const lastSpan = Math.min(diffDays(safeLastEnd, lastStart), ruleValue('cycle.onboardingPeriodMaximumDays') - 1)
-  seedRange(prevStart, 0, 'onboarding-prev')
-  seedRange(lastStart, lastSpan, 'onboarding-last')
-
-  return next
-}
-
-function removeOnboardingPeriodLogs(periodLogs = {}) {
-  return Object.fromEntries(
-    Object.entries(periodLogs).filter(([, log]) => !String(log?.source || '').startsWith('onboarding')),
-  )
-}
-
-function estimatedPeriodLength(periodLogs = {}) {
-  const runs = periodGroups(periodLogs).filter(run =>
-    diffDays(parseCheckinDate(run.at(-1)), parseCheckinDate(run[0])) + 1 === run.length)
-  if (!runs.length) return ruleValue('cycle.defaultPeriodDays')
-  const average = runs.reduce((sum, run) => sum + run.length, 0) / runs.length
-  return Math.max(
+// Suggestions are derived, never evidence. Rebuild them from the final saved
+// days so changing a start, a duration sample, or a link leaves no stale dates.
+function withPossiblePeriodDays(periodLogs, { profile, cycles = [] }) {
+  const next = Object.fromEntries(Object.entries(periodLogs).filter(([, day]) => day && day.status !== 'possible'))
+  const starts = periodStartKeys(next)
+  if (!starts.length) return next
+  // A saved start in unloaded history must never be covered by a suggestion.
+  const additionalStartDates = cycles.map(cycle => cycle.start_date).filter(key => key && !next[key])
+  const boundaries = new Set([...starts, ...additionalStartDates])
+  // Use the same completed, contiguous periods and exclusions as My Body.
+  const { periodLength } = buildPeriodForecast({
+    periodLogs: next, additionalStartDates, excludedForecastCycles: profile?.excludedForecastCycles,
+  })
+  const length = periodLength == null ? ruleValue('cycle.defaultPeriodDays') : Math.max(
     ruleValue('cycle.estimatedPeriodMinimumDays'),
-    Math.min(
-      ruleValue('cycle.estimatedPeriodMaximumDays'),
-      Math.round(average || ruleValue('cycle.defaultPeriodDays')),
-    ),
+    Math.min(ruleValue('cycle.estimatedPeriodMaximumDays'), Math.round(periodLength)),
   )
-}
-
-function hasMeaningfulPeriodFields(log = {}) {
-  const { period, periodStart, periodPromptAnswered, source, status, estimatedFrom, ...rest } = log
-  return Object.keys(rest).length > 0
-}
-
-function clearPossibleDaysFromStart(periodLogs = {}, startKey) {
-  const next = { ...periodLogs }
-  Object.entries(next).forEach(([key, log]) => {
-    if (log?.status !== 'possible' || log?.estimatedFrom !== startKey) return
-    if (hasMeaningfulPeriodFields(log)) {
-      const { period, periodStart, source, status, estimatedFrom, ...rest } = log
-      next[key] = rest
-    } else {
-      delete next[key]
+  for (const start of starts) {
+    const date = parseCheckinDate(start)
+    if (!date) continue
+    const candidates = []
+    for (let i = 1; i < length; i++) {
+      const key = dateKeyLocal(addDays(date, i))
+      if (boundaries.has(key)) break
+      if (isConfirmedNonPeriodDay(next[key])) {
+        candidates.length = 0
+        break
+      }
+      if (!next[key]) candidates.push(key)
     }
-  })
-  return next
-}
-
-function addPossiblePeriodDays(periodLogs = {}, startKey) {
-  const startDate = parseCheckinDate(startKey)
-  if (!startDate) return periodLogs
-
-  const next = { ...periodLogs }
-  const possibleLength = estimatedPeriodLength(next)
-  const hasNotPeriodOverride = Object.entries(next).some(([key, log]) => {
-    const daysAfterStart = diffDays(parseCheckinDate(key), startDate)
-    return log?.status === 'not_period' && daysAfterStart > 0 && daysAfterStart < possibleLength
-  })
-  if (hasNotPeriodOverride) return clearPossibleDaysFromStart(next, startKey)
-
-  for (let i = 1; i < possibleLength; i++) {
-    const key = dateKeyLocal(addDays(startDate, i))
-    const existing = next[key] || {}
-    if (existing.period === true || existing.status === 'not_period') continue
-    next[key] = {
-      ...existing,
-      period: false,
-      periodStart: false,
-      status: 'possible',
-      source: 'estimated',
-      estimatedFrom: startKey,
+    for (const key of candidates) {
+      const previous = periodLogs[key]
+      next[key] = previous?.status === 'possible' && previous.estimatedFrom === start && previous.period === false
+        ? previous
+        : { period: false, periodStart: false, status: 'possible', source: 'estimated', estimatedFrom: start }
     }
   }
   return next
+}
+
+// Quick setup asks for one start. Other dates (including older setup entries)
+// belong to the calendar and must survive edits to the questionnaire.
+function saveSetupPeriod(state, answers) {
+  const notStarted = answers.started === 'Not yet'
+  const start = notStarted ? undefined : answers.lastStart
+  const previous = state.answers.lastStart
+  if (notStarted) {
+    for (const key of ['lastStart', 'lastEnd', 'prevStart', 'flow', 'painWorst']) delete answers[key]
+  } else if (start === 'unknown' || start !== previous) {
+    delete answers.lastEnd
+    delete answers.prevStart
+  }
+  const unchanged = { periodLogs: state.periodLogs, cycles: state.cycles }
+  if (start === previous) return unchanged
+  const known = start && start !== 'unknown'
+  const date = parseCheckinDate(start)
+  if (known && (!date || dateKeyLocal(date) !== start || start > dateKeyLocal() ||
+      isConfirmedNonPeriodDay(state.periodLogs[start]))) {
+    return null
+  }
+
+  const logs = { ...state.periodLogs }
+  let cycles = state.cycles
+  if (logs[previous]?.source === 'onboarding-last') {
+    delete logs[previous]
+    // An older server summary must not bring the corrected start back.
+    cycles = cycles.filter(cycle => cycle.start_date !== previous)
+  }
+  if (known && logs[start]?.period !== true) {
+    const { estimatedFrom, ...entry } = logs[start] || {}
+    logs[start] = { ...entry, period: true, periodStart: true, status: 'confirmed', source: 'onboarding-last' }
+  }
+  const periodLogs = withPossiblePeriodDays(applyPeriodLinks(state.periodLogs, logs), { profile: state.profile, cycles })
+  const history = recordedCycleHistory(periodLogs, cycles)
+  if (history.current) {
+    answers.started = 'Yes'
+    answers.lastStart = history.current.start
+    answers.prevStart = history.intervals.at(-1)?.from
+  }
+  return { periodLogs, cycles }
 }
 
 function updatedPeriodEntry(prev, { dateKey, period, flow, editedAt, source = 'manual', periodPromptAnswered }) {
@@ -233,42 +216,14 @@ function updatedPeriodEntry(prev, { dateKey, period, flow, editedAt, source = 'm
 
 // Rebuild estimates once for the final runs. A removed day can split one
 // period in two, and a new day can join runs on opposite sides of a month.
-function editPeriodLogs(previous, edits, choices) {
-  let logs = { ...previous }
-  const refresh = new Set()
+function editPeriodLogs(state, edits, choices) {
+  const previous = state.periodLogs
+  const logs = { ...previous }
   for (const edit of edits) {
-    const key = edit.dateKey
-    const prev = previous[key] || {}
-    logs[key] = updatedPeriodEntry(prev, edit)
-    if (prev.estimatedFrom) refresh.add(prev.estimatedFrom)
-    if (prev.period === true) refresh.add(confirmedPeriodRunStart(previous, key))
-  }
-  for (const { dateKey } of edits) {
-    if (logs[dateKey].period) refresh.add(confirmedPeriodRunStart(logs, dateKey))
-    const nextDay = dateKeyLocal(addDays(parseCheckinDate(dateKey), 1))
-    if (previous[nextDay]?.period) refresh.add(confirmedPeriodRunStart(previous, nextDay))
-    if (logs[nextDay]?.period) refresh.add(confirmedPeriodRunStart(logs, nextDay))
+    logs[edit.dateKey] = updatedPeriodEntry(previous[edit.dateKey] || {}, edit)
   }
   const linked = applyPeriodLinks(previous, logs, choices)
-  for (const [key, entry] of Object.entries(linked)) {
-    if (logs[key] !== entry) refresh.add(key)
-  }
-  logs = linked
-  const starts = periodStartKeys(logs)
-  for (const start of refresh) logs = clearPossibleDaysFromStart(logs, start)
-  for (const start of refresh) {
-    if (starts.includes(start)) logs = addPossiblePeriodDays(logs, start)
-  }
-  return { periodLogs: logs, starts }
-}
-
-function confirmedPeriodRunStart(logs, key) {
-  let start = key
-  while (true) {
-    const previous = dateKeyLocal(addDays(parseCheckinDate(start), -1))
-    if (!logs[previous]?.period) return start
-    start = previous
-  }
+  return withPossiblePeriodDays(linked, state)
 }
 
 function normalizeFlagId(id) {
@@ -322,12 +277,12 @@ function normalizeSavedHealth(payload = {}) {
     cycleNickname: _savedCycleNickname,
     ...profile
   } = migrated.profile || {}
-  let dailyLogs = stripPeriodFieldsFromDailyLogs(migrated.dailyLogs || {})
-  let periodLogs = { ...(migrated.periodLogs || {}), ...extractPeriodLogsFromDailyLogs(migrated.dailyLogs || {}) }
-
-  for (const start of periodStartKeys(periodLogs)) {
-    periodLogs = addPossiblePeriodDays(periodLogs, start)
+  const dailyLogs = stripPeriodFieldsFromDailyLogs(migrated.dailyLogs || {})
+  const recorded = { ...migrated.periodLogs }
+  for (const [key, day] of Object.entries(extractPeriodLogsFromDailyLogs(migrated.dailyLogs || {}))) {
+    if (!recorded[key] || recorded[key].status === 'possible') recorded[key] = day
   }
+  const periodLogs = withPossiblePeriodDays(recorded, migrated)
 
   const savedResult = normalizeResult(payload.result)
   const result = serverRuleVersionStatus(savedResult) === 'current'
@@ -357,14 +312,19 @@ export function reducer(state, action) {
       // overwrite edits made while the previous month was on screen.
       const dailyLogs = { ...action.dailyLogs, ...state.dailyLogs }
       let periodLogs = { ...state.periodLogs }
+      const periodUndo = state.periodUndo && { ...state.periodUndo, before: { ...state.periodUndo.before }, refresh: true }
       for (const [key, entry] of Object.entries(action.periodLogs || {})) {
-        if (!periodLogs[key] || periodLogs[key].status === 'possible') periodLogs[key] = entry
+        if (periodLogs[key] && periodLogs[key].status !== 'possible') continue
+        periodLogs[key] = entry
+        // Undo must not erase a real day fetched in place of a suggestion.
+        if (periodUndo) delete periodUndo.before[key]
       }
-      for (const start of periodStartKeys(periodLogs)) periodLogs = addPossiblePeriodDays(periodLogs, start)
+      periodLogs = withPossiblePeriodDays(periodLogs, state)
       return {
         ...state,
         dailyLogs,
         periodLogs,
+        periodUndo,
         result: evaluateStateRules({ answers: state.answers, dailyLogs, periodLogs }),
       }
     }
@@ -471,6 +431,9 @@ export function reducer(state, action) {
       return {
         ...state,
         profile: { ...state.profile, ...payload, periodProduct },
+        ...('excludedForecastCycles' in payload && Object.values(state.periodLogs).some(day => day.status === 'possible') && {
+          periodLogs: withPossiblePeriodDays(state.periodLogs, { profile: payload, cycles: state.cycles }),
+        }),
         tracking: { ...state.tracking, modules },
         nutrition: {
           ...state.nutrition,
@@ -484,10 +447,12 @@ export function reducer(state, action) {
       return { ...state, identity: { ...state.identity, ...action.payload } }
 
     case 'SAVE_CHECKIN': {
-      const answers = withBirthControlCompatibility(action.answers)
+      const answers = withBirthControlCompatibility({ ...state.answers, ...action.answers })
+      const setup = saveSetupPeriod(state, answers)
+      if (!setup) return state
       const birthControl = birthControlContext(answers)
       const onBC = birthControl.affectsCycleInterpretation
-      const periodLogs = seedPeriodLogsFromAnswers(removeOnboardingPeriodLogs(state.periodLogs), answers)
+      const { periodLogs, cycles } = setup
       const result = evaluateStateRules({ answers, dailyLogs: state.dailyLogs, periodLogs })
       const history = state.checkinHistory
       return {
@@ -496,6 +461,8 @@ export function reducer(state, action) {
         profile: { ...state.profile, onBirthControl: onBC },
         result,
         periodLogs,
+        cycles,
+        periodUndo: null,
         pendingTier2: [],
         checkinHistory: history,
         onboarded: true,
@@ -670,13 +637,13 @@ export function reducer(state, action) {
         !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey > today ||
         dateKeyLocal(parseCheckinDate(dateKey)) !== dateKey || typeof period !== 'boolean'))) return state
 
-      const { periodLogs, starts } = editPeriodLogs(state.periodLogs, edits, action.periodChoices)
+      const periodLogs = editPeriodLogs(state, edits, action.periodChoices)
       if (!batch && action.period === undefined) return { ...state, periodLogs, periodUndo: null }
       // Account summaries cover older starts whose daily rows aren't loaded.
-      const history = state.cycles?.length ? recordedCycleHistory(periodLogs, state.cycles, today) : null
+      const history = recordedCycleHistory(periodLogs, state.cycles, today)
       const answers = { ...state.answers,
-        lastStart: history ? history.current?.start : starts.at(-1),
-        prevStart: history ? history.intervals.at(-1)?.from : starts.at(-2) }
+        lastStart: history.current?.start,
+        prevStart: history.intervals.at(-1)?.from }
       if (answers.started === 'Not yet' && edits.some(edit => edit.period)) answers.started = 'Yes'
 
       let periodUndo = null
@@ -702,7 +669,7 @@ export function reducer(state, action) {
     case 'UNDO_PERIOD_DATES': {
       const undo = state.periodUndo
       if (!undo || undo.id !== action.id) return state
-      const periodLogs = { ...state.periodLogs }
+      let periodLogs = { ...state.periodLogs }
       for (const [key, entry] of Object.entries(undo.before)) {
         if (entry === undefined) delete periodLogs[key]
         else periodLogs[key] = entry
@@ -712,6 +679,15 @@ export function reducer(state, action) {
       for (const key of ['started', 'lastStart', 'prevStart']) {
         if (key in priorAnswers) answers[key] = priorAnswers[key]
         else delete answers[key]
+      }
+      if (undo.refresh) {
+        periodLogs = withPossiblePeriodDays(periodLogs, state)
+        const history = recordedCycleHistory(periodLogs, state.cycles)
+        if (history.current) {
+          answers.started = 'Yes'
+          answers.lastStart = history.current.start
+          answers.prevStart = history.intervals.at(-1)?.from
+        }
       }
       return { ...state, periodLogs, answers, confirmedTier2, pendingTier2, periodUndo: null,
         result: evaluateStateRules({ answers, dailyLogs: state.dailyLogs, periodLogs }) }

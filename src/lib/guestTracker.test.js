@@ -19,6 +19,19 @@ test('a failed rewrite keeps the last readable device record', () => {
   assert.equal(readGuestTracker(device).dailyLogs['2026-09-01'].pain, 2)
 })
 
+test('a guest saves their actual period answers without calendar suggestions', () => {
+  const device = storage()
+  const actual = {
+    '2026-12-29': { period: true, periodStart: true, source: 'onboarding-last' },
+    '2027-01-02': { period: false, status: 'not_period' },
+  }
+  saveGuestTracker(device, { periodLogs: {
+    ...actual,
+    '2026-12-30': { period: false, status: 'possible', estimatedFrom: '2026-12-29' },
+  } })
+  assert.deepEqual(readGuestTracker(device).periodLogs, actual)
+})
+
 test('guest tracking preferences and existing logs persist together', () => {
   const device = storage()
   const state = {

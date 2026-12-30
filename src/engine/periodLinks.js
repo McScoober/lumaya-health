@@ -16,6 +16,16 @@ export function periodLinkForDate(logs, key) {
   return { previous, linked: logs[key].status === 'continued' }
 }
 
+// Only offer a continuation after the user selects Yes on an estimated day.
+// Consecutive dates already belong to one block. Never fill an unreported gap.
+export function suggestedPeriodLink(logs, key) {
+  const day = logs[key]
+  if (day?.status !== 'possible' || !day.estimatedFrom) return null
+  const group = periodGroups(logs).find(days => days[0] === day.estimatedFrom)
+  const previous = group?.filter(date => date < key).at(-1)
+  return nearby(previous, key) ? { previous, linked: true } : null
+}
+
 // Keep a link on the first recorded day of a separated block. Moving its
 // edge must not create an extra start or link it to an unrelated older period.
 export function applyPeriodLinks(previous, edited, choices = {}) {

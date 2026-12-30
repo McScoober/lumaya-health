@@ -52,6 +52,33 @@ test('bleeding and fatigue are shown only with enough exposure and a clear rate 
   assert.match(observation.body, /1 of 18 non-bleeding check-in days/)
 })
 
+test('a tentative day cannot supply the missing non-bleeding day for a fatigue comparison', () => {
+  const { dailyLogs, periodLogs, now } = makePatternScenario({
+    days: 10, bleedingDays: [5, 6, 7, 8, 9], fatigueDays: [5, 6, 7, 8, 9],
+  })
+  const day = Object.keys(periodLogs)[4]
+  periodLogs[day] = { period: false, status: 'possible', source: 'estimated' }
+  const evidence = buildPatternEvidence(dailyLogs, periodLogs, now)
+  assert.equal(evidence.checkInCount, 10)
+  assert.deepEqual(evidence.recurring.map(item => item.id), ['fatigue'])
+
+  periodLogs[day] = { period: false, status: 'not_period' }
+  const confirmed = buildPatternEvidence(dailyLogs, periodLogs, now)
+  assert.deepEqual(confirmed.recurring.map(item => item.id), ['bleeding-fatigue'])
+})
+
+test('fatigue on a tentative date stays in the check-in without entering either period group', () => {
+  const { dailyLogs, periodLogs, now } = makePatternScenario({
+    days: 12, bleedingDays: [7, 8, 9, 10, 11], fatigueDays: [6, 7, 8, 9, 10, 11],
+  })
+  const day = Object.keys(periodLogs)[6]
+  delete periodLogs[day]
+  const expected = buildPatternEvidence(dailyLogs, periodLogs, now)
+  assert.match(expected.recurring[0].body, /0 of 6 non-bleeding check-in days/)
+  periodLogs[day] = { period: false, status: 'possible', source: 'estimated' }
+  assert.deepEqual(buildPatternEvidence(dailyLogs, periodLogs, now), expected)
+})
+
 test('a repeated pain observation includes its denominator', () => {
   const evidence = buildPatternEvidence(repeatedPainFixture.dailyLogs, repeatedPainFixture.periodLogs, repeatedPainFixture.now)
   const observation = evidence.recurring.find((item) => item.id === 'pain')

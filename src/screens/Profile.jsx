@@ -13,7 +13,7 @@ import FoodSupportCard from '../components/FoodSupportCard.jsx'
 import SupportAccess from '../components/SupportAccess.jsx'
 import BirthMonthYearFields from '../components/BirthMonthYearFields.jsx'
 import { supabase } from '../lib/supabase.js'
-import { clearLegacyHealthStorage } from '../lib/trackerRecords.js'
+import { clearLegacyHealthStorage, recordedPeriodLogs } from '../lib/trackerRecords.js'
 import { clearSignupDraft } from '../lib/signupDraft.js'
 import { clearGuestTracker } from '../lib/guestTracker.js'
 import { clearMaisieDeviceStorage } from '../lib/deviceStorage.js'
@@ -198,7 +198,7 @@ export default function Profile() {
       },
       answers: state.answers,
       dailyLogs: state.dailyLogs,
-      periodLogs: state.periodLogs,
+      periodLogs: recordedPeriodLogs(state.periodLogs),
       reminderPreferences: state.notifyPrefs,
     }
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' })

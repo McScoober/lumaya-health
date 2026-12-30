@@ -1,13 +1,4 @@
-// Screen 4 — Fast-Start Seed Check-In (3 questions only)
-// Maisie rebuild: ask only the minimum needed to boot the cycle engine on day 1.
-// The remaining ~15 clinical questions surface as progressive mini-cards on Home
-// over the first week (2/day), so the data is still collected without upfront friction.
-//
-// Seed questions:
-//   1. Have you started your period? (gate — if No, skip 2 & 3)
-//   2. When did your last period start? (lastStart — date)
-//   3. How heavy is your heaviest day? (flow — chips)
-//   4. At its worst, how bad is your pain? (painWorst — 0–10 slider)
+// Only the start date is a period record. Flow and pain describe usual experiences.
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { X } from '@phosphor-icons/react'
@@ -16,9 +7,9 @@ import { painDescription, painLabel } from '../data/questions.js'
 import { Button, Chip, ChipGroup, ProgressBar, TopBar } from '../components/ui.jsx'
 import NativeDateField from '../components/NativeDateField.jsx'
 import { dateKeyLocal } from '../engine/cyclePredictor.js'
+import { isConfirmedNonPeriodDay } from '../engine/periodForecast.js'
 import { recordPilotMetric } from '../lib/pilotMetrics.js'
 
-const TODAY = dateKeyLocal()
 const QUICK_SETUP_STEPS = 3
 
 const FLOW_OPTIONS = ['Very light', 'Light', 'Moderate', 'Heavy', 'Very heavy', 'Not sure']
@@ -63,14 +54,15 @@ export default function CheckIn() {
     : !flowConfirmed ? 2
     : 3
 
-  const totalSteps = notStarted ? 1 : 4
-  const progress   = notStarted ? 0.85 : step / totalSteps
-
   function validateDate(value) {
     if (value === 'unknown') { setDateError(''); return true }
     const d = parseDate(value)
-    if (!d) { setDateError("That date didn't come through right. Try again or choose \"I don't remember.\""); return false }
-    if (value > TODAY) { setDateError('Pick a date from today or earlier.'); return false }
+    if (!d || dateKeyLocal(d) !== value) { setDateError('Choose a valid date or select “I don’t remember.”'); return false }
+    if (value > dateKeyLocal()) { setDateError('Pick a date from today or earlier.'); return false }
+    if (isConfirmedNonPeriodDay(state.periodLogs[value])) {
+      setDateError('You marked this as a non-period day. Choose another date or change it in My Body.')
+      return false
+    }
     setDateError('')
     return true
   }
@@ -95,8 +87,6 @@ export default function CheckIn() {
     if (!validateDate(val)) return
     setLastStart(val)
     setDateConfirmed(true)
-    // Advance: stay in this component, step logic will re-render to flow
-    setFlow(null) // ensure flow step shows next
     setFlowConfirmed(false)
   }
 
@@ -182,13 +172,13 @@ export default function CheckIn() {
         <div style={{ marginTop: 24 }}>
           <p className="eyebrow">{editingFromPatterns ? 'Edit setup' : 'Quick setup'} · 1 of {QUICK_SETUP_STEPS}</p>
           <h1 style={{ fontSize: 26 }}>When did your last period start?</h1>
-          <p className="muted">Your best guess is fine.</p>
+          <p className="muted">Just the first day. We’ll mark the rest as estimates.</p>
         </div>
         <div className="stack-12" style={{ marginTop: 16 }}>
           <NativeDateField
             id="last-period-start"
             label="Last period start date"
-            max={TODAY}
+            max={dateKeyLocal()}
             value={!dateUnknown && lastStart !== 'unknown' ? lastStart : ''}
             onChange={(e) => handleDateChange(e.target.value)}
           />
@@ -200,13 +190,13 @@ export default function CheckIn() {
             I don't remember the exact date
           </Chip>
           {dateError && (
-            <p style={{ margin: 0, color: '#B42318', fontSize: 12.5, lineHeight: 1.4 }}>
+            <p role="alert" style={{ margin: 0, color: '#B42318', fontSize: 12.5, lineHeight: 1.4 }}>
               {dateError}
             </p>
           )}
           {dateUnknown && (
             <p className="muted" style={{ fontSize: 12.5 }}>
-              No problem — your first few daily check-ins will help us figure this out.
+              You can add a start date later in My Body.
             </p>
           )}
         </div>

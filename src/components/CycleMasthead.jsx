@@ -13,7 +13,8 @@ const PHASES = {
 }
 const ringRadius = 48
 
-function markerHelp(marker, { length, reason, historical }, date) {
+function markerHelp(marker, { length, reason, historical, possible }, date) {
+  if (possible) return 'This may be part of the period you logged. Only days you confirm count as period days.'
   if (reason === 'possible-start') return 'Your period may start around this date. Your count resets when you log a new start.'
   if (reason === 'no-estimate') return 'There’s no cycle day estimate for this date. The four sections are a guide.'
   if (!marker) return 'No period start is recorded on or before this date.'
@@ -96,7 +97,8 @@ export default function CycleMasthead({ position, today, selectedDate = today })
   const status = !isToday ? `${date} · ${future ? 'Upcoming' : recordedToday ? 'Period logged' : 'Selected'}`
     : !start ? 'No period dates yet'
     : recordedToday ? 'Period recorded today' : `Last period started ${startDate}`
-  const caption = position.reason === 'possible-start' ? 'Possible period start'
+  const caption = position.possible ? 'Possible period day'
+    : position.reason === 'possible-start' ? 'Possible period start'
     : position.reason === 'no-estimate' ? 'No estimate for this date'
     : !isToday && !start ? 'Cycle day unknown'
     : !isToday && !future ? `Started ${startDate}`

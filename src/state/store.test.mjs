@@ -5,6 +5,8 @@ import { trackerRecords, diffRecords } from '../lib/trackerRecords.js'
 import { stateFromSynchronizedPreferences } from './storeMigration.js'
 import { readGuestTracker, saveGuestTracker } from '../lib/guestTracker.js'
 import { urgentPhysicalSafetyStatus } from '../engine/rules/safety.js'
+import { recordedCycleHistory } from '../engine/cycleHistory.js'
+import { buildPeriodForecast } from '../engine/periodForecast.js'
 
 const compiled = await build({
   entryPoints: ['src/state/store.jsx'], bundle: true, write: false, format: 'esm', platform: 'node',
@@ -131,6 +133,109 @@ test('forecast preferences persist separately from health records and stay with 
   assert.equal(other.profile.excludedForecastCycles, undefined)
 })
 
+function saveSetup(state, changes) {
+  return reducer(state, { type: 'SAVE_CHECKIN', answers: { started: 'Yes', ...state.answers, ...changes } })
+}
+
+function suggestedDates(state, start) {
+  return Object.entries(state.periodLogs)
+    .filter(([, day]) => day.status === 'possible' && day.estimatedFrom === start)
+    .map(([key]) => key).sort()
+}
+
+test('one setup start immediately suggests four days without adding observations or a new forecast', () => {
+  const start = '2026-12-21'
+  const state = saveSetup(freshState(), { lastStart: start })
+  const possible = ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']
+  assert.deepEqual(suggestedDates(state, start), possible)
+  for (const key of possible) assert.equal(state.periodLogs[key].period, false)
+  assert.equal(state.periodLogs[start].status, 'confirmed')
+  assert.deepEqual(Object.keys(trackerRecords(state).periodLogs), [start])
+  assert.deepEqual(recordedCycleHistory(state.periodLogs, [], '2026-12-29'),
+    { current: { start, day: 9 }, intervals: [] })
+  const forecast = buildPeriodForecast({ periodLogs: state.periodLogs })
+  assert.equal(forecast.completedPeriodCount, 0)
+  assert.deepEqual(forecast.calendarWindows, [])
+  for (const periodLogs of [state.periodLogs, trackerRecords(state).periodLogs]) {
+    const restored = reducer(freshState(), { type: 'HYDRATE', payload: { ...state, periodLogs } })
+    assert.deepEqual(restored.periodLogs, state.periodLogs)
+  }
+})
+
+test('correcting or forgetting a setup start also clears its old suggestions and stale summary', () => {
+  const initial = saveSetup(freshState(), { lastStart: '2025-12-30', flow: 'Heavy', painWorst: 3 })
+  const changed = saveSetup({ ...initial, cycles: [{ start_date: '2025-12-30' }] }, { lastStart: '2025-12-20' })
+  assert.deepEqual(Object.keys(changed.periodLogs).sort(),
+    ['2025-12-20', '2025-12-21', '2025-12-22', '2025-12-23', '2025-12-24'])
+  assert.equal(recordedCycleHistory(changed.periodLogs, changed.cycles).current.start, '2025-12-20')
+  for (const changes of [{ lastStart: 'unknown' }, { started: 'Not yet' }]) {
+    const cleared = saveSetup(changed, { ...changes, prevStart: '2025-11-20', lastEnd: '2025-12-21' })
+    assert.deepEqual(cleared.periodLogs, {})
+    assert.equal(cleared.answers.lastStart, changes.lastStart)
+    assert.equal(cleared.answers.prevStart, undefined)
+    assert.equal(cleared.answers.lastEnd, undefined)
+    if (changes.started === 'Not yet') {
+      assert.equal(cleared.answers.flow, undefined)
+      assert.equal(cleared.answers.painWorst, undefined)
+    }
+    assert.deepEqual(saveSetup(freshState(), changes).periodLogs, {})
+  }
+})
+
+test('editing an unrelated setup answer keeps older starts, manual flow, and explicit No answers', () => {
+  const initial = saveSetup(freshState(), { lastStart: '2026-10-01' })
+  const second = reducer(initial, { type: 'UPDATE_PERIOD_STATUS', dateKey: '2026-10-30', period: true, flow: 'heavy' })
+  const latest = reducer(second, { type: 'UPDATE_PERIOD_STATUS', dateKey: '2026-11-27', period: true })
+  const manual = reducer(latest, { type: 'UPDATE_PERIOD_STATUS', dateKey: '2026-11-29', period: false })
+  const edited = saveSetup(manual, { painWorst: 5 })
+  assert.equal(edited.periodLogs, manual.periodLogs)
+  assert.deepEqual(periodStartKeys(edited.periodLogs), ['2026-10-01', '2026-10-30', '2026-11-27'])
+  assert.equal(edited.periodLogs['2026-10-30'].flow, 'heavy')
+  assert.equal(saveSetup(edited, { lastStart: '2026-11-29' }), edited)
+  assert.equal(edited.periodLogs['2026-11-29'].status, 'not_period')
+})
+
+test('legacy No answers and saved starts take precedence over suggestions and stale daily fields', () => {
+  const loaded = reducer(freshState(), { type: 'HYDRATE', payload: {
+    periodLogs: { '2026-07-01': { period: true, flow: 'heavy' }, '2026-07-03': { period: false } },
+    dailyLogs: { '2026-07-01': { periodPromptAnswered: true }, '2026-07-03': { period: true } },
+  } })
+  assert.deepEqual(loaded.periodLogs, { '2026-07-01': { period: true, flow: 'heavy' }, '2026-07-03': { period: false } })
+  assert.equal(saveSetup(loaded, { lastStart: '2026-07-03' }), loaded)
+  const summary = reducer(freshState(), { type: 'HYDRATE', payload: {
+    periodLogs: { '2026-08-01': { period: true }, '2026-08-03': { period: false, status: 'possible' } },
+    cycles: [{ start_date: '2026-08-03' }],
+  } })
+  assert.deepEqual(suggestedDates(summary, '2026-08-01'), ['2026-08-02'])
+  assert.equal(recordedCycleHistory(summary.periodLogs, summary.cycles).current.start, '2026-08-03')
+})
+
+test('only completed periods teach duration and edits or exclusions refresh the current suggestions', () => {
+  const periodLogs = { '2026-01-01': { period: true }, '2026-05-01': { period: true } }
+  for (const month of ['02', '03', '04']) {
+    for (let i = 1; i <= 6; i++) periodLogs[`2026-${month}-0${i}`] = { period: true }
+    if (month !== '04') periodLogs[`2026-${month}-07`] = { period: false }
+  }
+  const before = reducer(freshState(), { type: 'HYDRATE', payload: { periodLogs } })
+  assert.equal(suggestedDates(before, '2026-05-01').length, 4)
+  const after = reducer(before, { type: 'SAVE_PERIOD_DATES', id: 9, changes: { '2026-04-07': false } })
+  assert.equal(suggestedDates(after, '2026-05-01').length, 5)
+  const excluded = reducer(after, { type: 'SET_PROFILE', payload: { excludedForecastCycles: ['2026-02-01/2026-03-01'] } })
+  assert.equal(suggestedDates(excluded, '2026-05-01').length, 4)
+  assert.deepEqual(reducer(after, { type: 'UNDO_PERIOD_DATES', id: 9 }).periodLogs, before.periodLogs)
+})
+
+test('confirming a suggestion after a gap links only by explicit choice, never filling the gap', () => {
+  const initial = saveSetup(freshState(), { lastStart: '2026-02-01' })
+  const confirm = { type: 'UPDATE_PERIOD_STATUS', dateKey: '2026-02-03', period: true }
+  const separate = reducer(initial, confirm)
+  assert.deepEqual(periodStartKeys(separate.periodLogs), ['2026-02-01', '2026-02-03'])
+  const linked = reducer(initial, { ...confirm, periodChoices: { '2026-02-03': 'same' } })
+  assert.deepEqual(periodStartKeys(linked.periodLogs), ['2026-02-01'])
+  assert.equal(linked.periodLogs['2026-02-03'].status, 'continued')
+  assert.deepEqual(Object.keys(trackerRecords(linked).periodLogs).sort(), ['2026-02-01', '2026-02-03'])
+})
+
 test('marking a period automatically derives the first day and backfilling moves it', () => {
   let state = freshState()
   state = reducer(state, { type: 'UPDATE_PERIOD_STATUS', dateKey: '2026-09-12', period: true })
@@ -159,7 +264,7 @@ test('answering not-period on an estimated day clears the rest of that generated
     Object.entries(state.periodLogs)
       .filter(([, log]) => log.status === 'possible' && log.estimatedFrom === '2026-08-20')
       .map(([date]) => date),
-    ['2026-08-21', '2026-08-22', '2026-08-23'],
+    ['2026-08-21', '2026-08-22', '2026-08-23', '2026-08-24'],
   )
 
   state = reducer(state, {
@@ -555,4 +660,9 @@ test('a buffered history read preserves a recent edit and replaces provisional d
   } })
   assert.equal(loaded.periodLogs['2025-02-28'].status, 'not_period')
   assert.equal(loaded.periodLogs['2025-03-02'].flow, 'light')
+  const restored = reducer(loaded, { type: 'UNDO_PERIOD_DATES', id: 1 })
+  assert.deepEqual(Object.keys(trackerRecords(restored).periodLogs), ['2025-03-02'])
+  assert.equal(restored.periodLogs['2025-03-02'].flow, 'light')
+  assert.equal(restored.answers.lastStart, '2025-03-02')
+  assert.equal(restored.periodLogs['2025-03-03'].estimatedFrom, '2025-03-02')
 })

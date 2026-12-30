@@ -14,6 +14,7 @@ import {
   foodSensitiveModeIsActive,
 } from '../lib/trackingPreferences.js'
 import MoodPicker from '../components/MoodPicker.jsx'
+import usePeriodLinkChoice from '../components/usePeriodLinkChoice.jsx'
 import { ENERGY_OPTIONS, moodFields, moodFromLog } from '../lib/dailyMood.js'
 import { dailyLogConfirmation, hasDailyAnswers } from '../lib/dailyLogConfirmation.js'
 import { groupSymptomOptions, SYMPTOM_CLUSTERS } from '../content/symptomClusters.js'
@@ -183,6 +184,7 @@ export default function DailyLog() {
     if (existingPeriodLog.status === 'not_period') return false
     return null
   })
+  const { periodChoices, linkControl } = usePeriodLinkChoice(state.periodLogs, dateKey, periodToday)
   const [flow, setFlow] = useState(() => existingPeriodLog.flow || '')
   const [pain,    setPain]    = useState(() => typeof existingLog.pain === 'number' ? existingLog.pain : null)
   const existingSpotting = (existingLog.symptoms || []).includes('Spotting')
@@ -339,6 +341,7 @@ export default function DailyLog() {
       dispatch({
         type: 'UPDATE_PERIOD_STATUS',
         dateKey,
+        periodChoices,
         period: periodToday,
         periodPromptAnswered: true,
         flow: periodToday ? flow : '',
@@ -510,6 +513,7 @@ export default function DailyLog() {
                   <Chip selected={periodToday === true} onClick={() => choosePeriod(true)}>Yes</Chip>
                   <Chip selected={periodToday === false} onClick={() => choosePeriod(false)}>No</Chip>
                 </div>
+                {linkControl}
                 {periodToday === true && (
                   <div style={{ marginTop: 14 }}>
                     <p style={{ margin: '0 0 9px', fontSize: 13.5, fontWeight: 700 }}>How was the flow? <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></p>

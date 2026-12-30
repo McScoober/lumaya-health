@@ -37,6 +37,60 @@ test('confirmed flow, a saved entry and an unconfirmed day stay distinct', () =>
   assert.equal(position('2026-01-22').phase, null)
 })
 
+test('a period spanning New Year shows its tentative days even before there is a start forecast', () => {
+  const start = '2026-12-29'
+  const dates = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']
+  const periodLogs = { [start]: { period: true, status: 'confirmed' } }
+  for (const key of dates) periodLogs[key] = { period: false, status: 'possible', estimatedFrom: start }
+  const records = { dailyLogs: {}, periodLogs }
+  const forecast = { calendarWindows: [] }
+  const history = recordedCycleHistory(periodLogs, [], start)
+  const current = { ...history.current, length: null, bands: [], reason: 'history' }
+  const jan = monthStart(calendarDate(start), 1)
+  assert.equal(monthSelection(start, jan, start, forecast, records), '2027-01-01')
+  for (const [i, date] of dates.entries()) {
+    const day = calendarCell(date, start, records, forecast)
+    assert.ok(day.possible && day.future && !day.recorded && !day.logged && !day.predicted)
+    assert.equal(day.estimatedFrom, start)
+    assert.equal(day.estimateNumber, null)
+    const position = selectedPosition(day, history, current)
+    assert.equal(position.day, i + 2)
+    assert.equal(position.possible, true)
+    assert.equal(position.recordedToday, false)
+    assert.equal(position.phase, null)
+  }
+  const after = calendarCell('2027-01-03', start, records, forecast)
+  assert.equal(after.possible, false)
+  assert.equal(selectedPosition(after, history, current).day, null)
+})
+
+test('continuations and next starts use separate markers and confirmed edits replace suggestions', () => {
+  const start = '2026-12-31'
+  const key = '2027-01-01'
+  const periodLogs = {
+    [start]: { period: true },
+    [key]: { period: false, status: 'possible', estimatedFrom: start },
+  }
+  const records = { dailyLogs: {}, periodLogs }
+  const jan = monthStart(calendarDate(key))
+  const forecast = { calendarWindows: [{ number: 1, earliestStart: new Date(2027, 0, 28), latestStart: new Date(2027, 0, 30) }] }
+  assert.equal(monthSelection(start, jan, start, forecast, records), key)
+  const nextStart = calendarCell('2027-01-28', start, records, forecast)
+  assert.ok(nextStart.predicted && !nextStart.possible)
+  const today = calendarCell(key, key, records, forecast)
+  assert.ok(today.possible && today.isToday && !today.future)
+  assert.equal(selectedPosition(today, {}, { start, day: 2 }).possible, true)
+  // If older data overlaps a forecast, a continuation must never reset the cycle.
+  const overlap = calendarCell(key, start, records, { calendarWindows: [{ number: 1, earliestStart: jan, latestStart: jan }] })
+  assert.ok(overlap.possible && !overlap.predicted)
+  periodLogs[key] = { period: true, status: 'confirmed' }
+  const confirmed = calendarCell(key, key, records, forecast)
+  assert.ok(confirmed.recorded && !confirmed.possible)
+  periodLogs[key] = { period: false, status: 'not_period' }
+  const declined = calendarCell(key, key, records, forecast)
+  assert.ok(!declined.possible && !declined.recorded)
+})
+
 test('the calendar never projects a new cycle from an estimated window or an unavailable model', () => {
   assert.equal(position('2026-01-24').phase, 'menstrual')
   assert.equal(position('2026-01-24').day, 4)

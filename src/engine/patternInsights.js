@@ -79,7 +79,11 @@ export function buildPatternEvidence(dailyLogs = {}, periodLogs = {}, now = new 
   const painRows = rows.filter(({ log }) => typeof log.pain === 'number' && log.pain >= ruleValue('observations.painMinimum'))
   const impactRows = rows.filter(({ log }) => (log.impact || []).some((impact) => impact !== 'fine'))
   const fatigueRows = rows.filter(({ log }) => (log.symptoms || []).some((item) => String(item).toLowerCase() === 'fatigue'))
-  const periodStatus = ({ date, log }) => typeof log.period === 'boolean' ? log.period : periodLogs[date]?.period
+  const periodStatus = ({ date, log }) => {
+    const entry = typeof log.period === 'boolean' ? log : periodLogs[date]
+    // An unanswered suggestion carries period: false but belongs to neither group.
+    return entry?.status === 'possible' ? undefined : entry?.period
+  }
   const bleedingRows = rows.filter((row) => periodStatus(row) === true)
   const nonBleedingRows = rows.filter((row) => periodStatus(row) === false)
   const bleedingFatigueRows = fatigueRows.filter((row) => periodStatus(row) === true)

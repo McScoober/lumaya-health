@@ -15,19 +15,19 @@ function dateRange(window, year = false) {
 }
 
 function estimateHeading(mode, window, month) {
-  if (mode === 'off') return 'Period estimates off'
-  if (mode === 'no-start') return 'No period estimate yet'
-  if (mode === 'needs-length') return 'Want an early estimate?'
+  if (mode === 'off') return 'Start estimates paused'
+  if (mode === 'no-start') return 'No estimated start yet'
+  if (mode === 'needs-length') return 'When might your next period start?'
   if (mode === 'past') return 'The last estimate has passed'
   if (mode === 'uncertain') return 'Timing is hard to predict'
   if (!window) return month ? 'No estimated start in ' + month.toLocaleDateString(undefined, { month: 'long' })
-    : 'No period estimate yet'
+    : 'No estimated start yet'
   const label = mode === 'initial' ? 'Rough estimate' : mode === 'variable' ? 'Possible start' : 'Estimated start'
   return label + ' · ' + dateRange(window)
 }
 
 function estimateExplanation({ planningMode: mode, intervalCount }, usual) {
-  if (mode === 'off') return 'Period estimates are paused while birth control tracking is on.'
+  if (mode === 'off') return 'Estimates for your next period start are paused while birth control tracking is on.'
   if (mode === 'no-start') return 'Add the first day of your last period to get started.'
   if (mode === 'needs-length') return 'Enter your usual cycle length for a rough estimate, or wait until you’ve logged more periods.'
   if (mode === 'past') return 'The estimated dates have passed. Maisie waits for you to log a new period before estimating again.'
@@ -59,7 +59,8 @@ export default function PeriodEstimate({ forecast, visibleEstimate, futureMonth,
         </div>
         <InfoButton title="About period estimates">{close => <>
           <p>{estimateExplanation(forecast, usual)}</p>
-          {mode !== 'off' && <p>Dotted dates are estimates and can shift as you log periods.{windows.length > 1 && ' Lighter dots mark later, less certain estimates.'} Only dates you confirm are recorded.</p>}
+          <p>Pink dotted circles show when a period you logged might continue. Only days you confirm are recorded.</p>
+          {windows.length > 0 && <p>Empty dotted circles show when your next period might start.{windows.length > 1 && ' Lighter dots mark later, less certain estimates.'}</p>}
           {windows.length > 0 && (
             <div>
               {windows.map(window => (
