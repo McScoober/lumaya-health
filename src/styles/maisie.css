@@ -187,7 +187,40 @@
   margin: -8px -9px 3px 0;
 }
 .home-tip-card__headline { margin: 0; }
-.home-task-list:empty { display: none; }
+.home-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 17px;
+}
+.home-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 28px auto;
+  align-items: center;
+  gap: 10px 6px;
+  min-height: 88px;
+  padding: 13px 15px;
+  background: linear-gradient(143deg, var(--surface) 15%, var(--action-tint));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  color: var(--plum-700);
+  text-decoration: none;
+}
+.home-action--patterns { --action-tint: var(--sage-100); }
+.home-action--tools { --action-tint: var(--lavender-100); }
+.home-action--patterns > svg:first-child { color: var(--sage-700); }
+.home-action span {
+  grid-column: 1 / -1;
+  color: var(--ink);
+  font: 700 15px/1.35 var(--font-body);
+  letter-spacing: -.018em;
+}
+.home-action:active { filter: brightness(.96); }
+@media (max-width: 375px) {
+  .home-action { padding-inline: 12px; }
+  .home-action span { font-size: 14px; }
+}
 .profile-identity__copy { overflow-wrap: anywhere; }
 .profile-group__label { color: #526e56; letter-spacing: .12em; }
 
@@ -1322,8 +1355,6 @@
   }
   .masthead { padding-top: 28px; }
   .masthead::before { width: 265px; height: 265px; }
-  .wellbeing-tool-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wellbeing-tool-row:only-child { grid-column: 1 / -1; }
   .calendar-card:has(.calendar-inspector) {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

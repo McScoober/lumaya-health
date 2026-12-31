@@ -175,9 +175,9 @@
 .appointment-symptoms + .visit-choice-label { margin-top: 22px; }
 .appointment-start {
   position: sticky;
-  bottom: -26px;
-  padding: 10px 0 20px;
-  margin: -10px 0 -16px;
+  bottom: 0;
+  padding: 10px 0 4px;
+  margin-top: -10px;
   background: var(--bg);
 }
 .appointment-add-symptoms {

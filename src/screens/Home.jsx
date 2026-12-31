@@ -3,7 +3,7 @@
 // The background + card accents tint to the current predicted phase (13.2.3);
 // BC users get a neutral pink/berry tint (no phase prediction).
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../state/store.jsx'
 import { saveLabel } from '../lib/saveStatus.js'
 import CheckInStart from '../components/CheckInStart.jsx'
@@ -26,7 +26,7 @@ import FounderHistory from '../components/FounderHistory.jsx'
 import FoodSupportCard from '../components/FoodSupportCard.jsx'
 import MoodSafetyCard from '../components/MoodSafetyCard.jsx'
 import { foodSensitiveModeIsActive } from '../lib/trackingPreferences.js'
-import { ArrowRight, CalendarBlank, ClipboardText } from '@phosphor-icons/react'
+import { ArrowRight, CalendarBlank, FlowerLotus } from '@phosphor-icons/react'
 
 function recentCheckInCount(dailyLogs = {}, today = new Date(), days = ruleValue('home.recentLoggingWindowDays')) {
   let count = 0
@@ -146,8 +146,7 @@ export default function Home() {
   )
   const safety = useMemo(() => evaluateSafetyRules({ dailyLogs: state.dailyLogs, now }), [state.dailyLogs, todayKey])
   const moodSafety = safety.mood
-  const hasSummary = routeSummary.loggedDays >= ruleValue('gates.defaultCheckIns')
-  const flagCount = routeSummary.stage === 'flags' ? routeSummary.flags.length : 0
+  const flagCount = features.routeSummary && routeSummary.stage === 'flags' ? routeSummary.flags.length : 0
 
   // Phase tint variables for the screen (13.2.3)
   const tintStyle = meta
@@ -217,18 +216,29 @@ export default function Home() {
               </InfoButton>
             </div>
             {tipAction && <p className="home-tip-card__text">{tipAction}</p>}
-            {signalGroups.changed[0] && (
-              <button type="button" className="home-tip-card__link" onClick={() => navigate(`/patterns?tab=signals&signal=${signalGroups.changed[0].id}`)}>
-                View recent patterns <ArrowRight size={16} weight="bold" aria-hidden="true" />
-              </button>
-            )}
           </Card>
         </section>
       )}
 
       {foodSensitive && <div style={{ marginTop: 10 }}><FoodSupportCard /></div>}
 
-      {attentionItems.length > 0 && (
+      <nav className="home-actions" aria-label="Home shortcuts">
+        <Link className="home-action home-action--patterns" to="/patterns?tab=signals">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18M7 16v-4m5 4V6m5 10V9" />
+          </svg>
+          <ArrowRight size={18} aria-hidden="true" />
+          <span>My patterns</span>
+        </Link>
+        <Link className="home-action home-action--tools" to="/learn/tools" state={{ fromHome: true }}>
+          <FlowerLotus size={29} aria-hidden="true" />
+          <ArrowRight size={18} aria-hidden="true" />
+          <span>Quick tools</span>
+        </Link>
+      </nav>
+
+      {(attentionItems.length > 0 || flagCount > 0) && (
         <section className="home-section" aria-labelledby="home-attention-title">
           <div className="home-section__heading">
             <h2 id="home-attention-title" className="home-section__title">Worth a closer look</h2>
@@ -241,25 +251,17 @@ export default function Home() {
                 <ArrowRight size={18} weight="bold" aria-hidden="true" />
               </button>
             ))}
+            {flagCount > 0 && (
+              <button type="button" className="home-attention-row" onClick={() => navigate('/route/summary')}>
+                <strong>{flagCount} {flagCount === 1 ? 'item' : 'items'} worth discussing</strong>
+                <ArrowRight size={18} weight="bold" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </section>
       )}
 
-      <section className="home-section" aria-label="More options">
-        <div className="home-task-list">
-          <ProgressiveCheckin />
-          {features.routeSummary && (
-            <button type="button" className="home-route-entry" onClick={() => navigate(hasSummary ? '/route/summary' : '/route')}>
-              <span className="home-route-entry__icon"><ClipboardText size={22} weight="duotone" /></span>
-              <span>
-                <strong>{hasSummary ? 'Review my patterns' : 'Visit prep & care options'}</strong>
-                {hasSummary && flagCount > 0 && <small>{flagCount} {flagCount === 1 ? 'item' : 'items'} worth discussing</small>}
-              </span>
-              <ArrowRight size={19} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </section>
+      <ProgressiveCheckin />
     </div>
   )
 }

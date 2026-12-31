@@ -1,0 +1,12 @@
+.reset-path[aria-disabled="false"] {
+  cursor: crosshair;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.reset-path:focus-visible {
+  outline: 2px dashed #481237;
+  outline-offset: -5px;
+}

@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { CaretLeft, X } from '@phosphor-icons/react'
 
-export default function BottomSheet({ title, eyebrow, onBack, backLabel, onClose, children }) {
+export default function BottomSheet({ title, eyebrow, onBack, backLabel, onClose, children, className = '' }) {
   const titleId = useId()
   const ref = useRef(null)
   useLayoutEffect(() => {
@@ -11,7 +11,7 @@ export default function BottomSheet({ title, eyebrow, onBack, backLabel, onClose
   }, [])
 
   return (
-    <dialog className="bottom-sheet" ref={ref} aria-labelledby={titleId}
+    <dialog className={`bottom-sheet ${className}`} ref={ref} aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose() }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div className="bottom-sheet__body">

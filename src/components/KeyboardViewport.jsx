@@ -29,9 +29,11 @@ function revealFocusedField(element) {
   const screenRect = screen.getBoundingClientRect()
   const actionBar = screen.querySelector('.screen__actions')
   const actionTop = actionBar?.getBoundingClientRect().top ?? screenRect.bottom
+  const tabs = screen.parentElement?.querySelector(':scope > .tabbar')
+  const tabsTop = tabs?.getBoundingClientRect().top ?? screenRect.bottom
   const fieldRect = element.getBoundingClientRect()
   const visibleTop = screenRect.top + 18
-  const visibleBottom = Math.min(screenRect.bottom, actionTop) - 18
+  const visibleBottom = Math.min(screenRect.bottom, actionTop, tabsTop) - 18
 
   if (fieldRect.top < visibleTop || fieldRect.bottom > visibleBottom) {
     element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' })

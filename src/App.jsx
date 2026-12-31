@@ -52,10 +52,14 @@ function RequireOnboarded({ children }) {
   return children
 }
 
-// Keep unsaved Home choices in memory while opening the full log or going back.
-// Leaving both screens or changing accounts discards the draft.
+// Keep a Home check-in in memory through both shortcuts and the full log,
+// but discard it when browsing Learn.
 function CheckInLayout() {
   const [draft, setDraft] = useState(null)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (pathname.startsWith('/learn') && !pathname.startsWith('/learn/tools')) setDraft(null)
+  }, [pathname])
   return <Outlet context={{ draft, setDraft }} />
 }
 
@@ -107,7 +111,7 @@ import { LearnArticle, LearnCategory, LearnHome, LegacyLearnRedirect } from './s
 import { QuickGuide } from './screens/QuickGuides.jsx'
 import BodyLesson from './screens/BodyLesson.jsx'
 import TopicLibrary from './screens/TopicLibrary.jsx'
-import { WellbeingTool } from './screens/Wellbeing.jsx'
+import { QuickTools, WellbeingTool } from './screens/Wellbeing.jsx'
 import Profile from './screens/Profile.jsx'
 import HealthBackground from './screens/HealthBackground.jsx'
 import PilotConsent from './components/PilotConsent.jsx'
@@ -119,7 +123,7 @@ export default function App() {
   
   // UX RULE: Nav hidden during the log screen.
   const isLogScreen = pathname === '/log'
-  const isFocusedFlow = pathname === '/me/health-background'
+  const isFocusedFlow = pathname === '/me/health-background' || pathname.startsWith('/learn/tools/')
   const showTabs = APP_TABS.some((t) => pathname.startsWith(t)) && !isLogScreen && !isFocusedFlow
 
   useEffect(() => {
@@ -146,19 +150,20 @@ export default function App() {
           <Route element={<RequireOnboarded><CheckInLayout key={state.accountId || 'guest'} /></RequireOnboarded>}>
             <Route path="/home" element={<Home />} />
             <Route path="/log" element={<DailyLog />} />
+            <Route path="/patterns" element={<Patterns />} />
+            <Route element={<WellbeingLayout />}>
+              <Route path="/learn" element={<TopicLibrary />} />
+              <Route path="/learn/lesson/:topic" element={<TopicLibrary />} />
+              <Route path="/learn/lesson/:topic/read" element={<BodyLesson />} />
+              <Route path="/learn/answers/:topic" element={<QuickGuide />} />
+              <Route path="/learn/library" element={<LearnHome />} />
+              <Route path="/learn/tools" element={<QuickTools />} />
+              <Route path="/learn/tools/:tool" element={<WellbeingTool />} />
+              <Route path="/learn/c/:category" element={<LearnCategory />} />
+              <Route path="/learn/:slug" element={<LearnArticle />} />
+            </Route>
           </Route>
           <Route path="/signals" element={<Navigate to="/patterns?tab=signals" replace />} />
-          <Route path="/patterns" element={<RequireOnboarded><Patterns /></RequireOnboarded>} />
-          <Route element={<RequireOnboarded><WellbeingLayout key={state.accountId || 'guest'} /></RequireOnboarded>}>
-            <Route path="/learn" element={<TopicLibrary />} />
-            <Route path="/learn/lesson/:topic" element={<TopicLibrary />} />
-            <Route path="/learn/lesson/:topic/read" element={<BodyLesson />} />
-            <Route path="/learn/answers/:topic" element={<QuickGuide />} />
-            <Route path="/learn/library" element={<LearnHome />} />
-            <Route path="/learn/tools/:tool" element={<WellbeingTool />} />
-            <Route path="/learn/c/:category" element={<LearnCategory />} />
-            <Route path="/learn/:slug" element={<LearnArticle />} />
-          </Route>
           <Route path="/library" element={<Navigate to="/learn/library" replace />} />
           <Route path="/library/:slug" element={<RequireOnboarded><LegacyLearnRedirect /></RequireOnboarded>} />
           <Route path="/me" element={<RequireOnboarded><Profile /></RequireOnboarded>} />
